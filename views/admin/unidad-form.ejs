@@ -40,28 +40,3 @@
   </section>
   <div class="btn-row" style="margin-bottom:1.2rem"><button class="btn">Guardar cambios</button></div>
 </form>
-
-<section class="card" id="departamentos">
-  <h2>Departamentos</h2>
-  <div class="tabla-wrap">
-    <table class="tabla">
-      <tbody>
-        <% departamentos.forEach((d) => { %>
-          <tr><td><%= d.nombre %></td><td><span class="badge <%= d.activo ? 'cerrado' : 'neutro' %>"><%= d.activo ? 'Activo' : 'Inactivo' %></span></td>
-            <td class="right">
-              <form method="post" action="/admin/unidades/<%= u.id %>/departamentos/<%= d.id %>">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <input type="hidden" name="activo" value="<%= d.activo ? '0' : '1' %>">
-                <button class="btn sec chico"><%= d.activo ? 'Desactivar' : 'Activar' %></button>
-              </form>
-            </td></tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
-  <form method="post" action="/admin/unidades/<%= u.id %>/departamentos" class="btn-row" style="margin-top:1rem">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <input type="text" name="nombre" placeholder="Nuevo departamento" aria-label="Nuevo departamento" style="max-width:300px" required>
-    <button class="btn sec">Agregar</button>
-  </form>
-</section>

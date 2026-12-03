@@ -1,5 +1,6 @@
 const procesoModel = require('../models/procesoModel');
 const unidadModel = require('../models/unidadModel');
+const areaModel = require('../models/areaModel');
 const procesoService = require('../services/procesoService');
 const adjuntoService = require('../services/adjuntoService');
 const C = require('../utils/constantes');
@@ -49,12 +50,13 @@ async function listar(req, res, next) {
       pendientes: req.query.vista === 'pendientes',
       mios: req.query.vista === 'mios',
     };
-    const [procesos, unidades] = await Promise.all([
+    const [procesos, unidades, gestiones] = await Promise.all([
       procesoModel.listar(req.usuario, filtros),
       req.usuario.permisos.includes('procesos.ver_todos') ? unidadModel.listar() : unidadModel.listar({ ids: req.usuario.unidades }),
+      procesoModel.gestiones(),
     ]);
     res.render('procesos/lista', {
-      title: 'Procesos de compra', procesos, unidades, filtros, vista: req.query.vista || 'todos',
+      title: 'Procesos de compra', procesos, unidades, filtros, gestiones, vista: req.query.vista || 'todos',
     });
   } catch (error) { next(error); }
 }
@@ -62,12 +64,12 @@ async function listar(req, res, next) {
 async function nuevo(req, res, next) {
   try {
     const unidades = await unidadesPermitidas(req.usuario);
-    const departamentos = await unidadModel.departamentosActivos();
     res.render('procesos/nuevo', {
       title: 'Nueva solicitud',
       unidades,
-      departamentos: departamentos.filter((d) => unidades.some((u) => u.id === d.unidad_id)),
-      datos: req.session.borradorSolicitud || {},
+      areas: await areaModel.listar({ soloActivas: true }),
+      // El área solicitante se llena con el área del usuario (la puede cambiar)
+      datos: req.session.borradorSolicitud || { area_id: req.usuario.area_id },
     });
     delete req.session.borradorSolicitud;
   } catch (error) { next(error); }
@@ -165,11 +167,14 @@ async function imprimir(req, res, next) {
       return res.redirect(`/procesos/${proceso.id}`);
     }
     const tipoForm = doc.formulario(proceso);
+    // Documento terminado: usa el encabezado y los datos de la unidad congelados al terminarlo
+    const congelado = proceso.encabezados[tipoForm];
+    const p = congelado ? { ...proceso, ...congelado.unidad } : proceso;
     return res.render(`imprimir/${doc.vista}`, {
       layout: 'layouts/imprimir',
-      title: `${C.FORMULARIOS[tipoForm]} ${fmt.codigoRequerimiento(proceso)}`,
-      p: proceso,
-      form: proceso.formularios[tipoForm] || {},
+      title: `${C.FORMULARIOS[tipoForm]} ${fmt.codigoRequerimiento(p)}`,
+      p,
+      form: congelado ? congelado.form : (proceso.formularios[tipoForm] || {}),
       tituloDoc: C.FORMULARIOS[tipoForm],
       montoBs: montoBs(proceso),
     });

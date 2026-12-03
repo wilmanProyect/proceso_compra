@@ -25,20 +25,24 @@
   <p class="small muted" style="margin:0">Incluye los proveedores evaluados que no fueron retirados (Aprobado, Aprobado con observaciones, No aprobado y Suspendido), con los campos mínimos del punto 4.9.</p>
 </section>
 
-<nav class="tabs" aria-label="Vistas" style="display:flex;gap:.3rem;border-bottom:1px solid var(--borde);margin-bottom:1rem;flex-wrap:wrap">
+<nav class="tabs" aria-label="Vistas">
   <% Object.entries(vistas).forEach(([k, v]) => { %>
-    <a href="/proveedores?vista=<%= k %>" class="btn <%= vista === k ? '' : 'sec' %> chico" <%= vista === k ? 'aria-current="page"' : '' %>><%= v.nombre %></a>
+    <a href="/proveedores?vista=<%= k %>" class="<%= vista === k ? 'activo' : '' %>" <%- vista === k ? 'aria-current="page"' : '' %>><%= v.nombre %></a>
   <% }) %>
 </nav>
 
-<form class="filtros" method="get" action="/proveedores" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:1rem">
+<form class="filtros" method="get" action="/proveedores" role="search">
   <input type="hidden" name="vista" value="<%= vista %>">
-  <div style="min-width:240px"><label for="q">Buscar</label><input type="text" id="q" name="q" value="<%= filtros.q %>" placeholder="Nombre, NIT o suministro"></div>
-  <div><label for="clasificacion">Clasificación</label>
-    <select id="clasificacion" name="clasificacion"><option value="">Todas</option>
-      <% Object.entries(C.CLASIFICACIONES).forEach(([k, v]) => { %><option value="<%= k %>" <%= filtros.clasificacion === k ? 'selected' : '' %>><%= v %></option><% }) %>
-    </select></div>
-  <div><button class="btn sec" type="submit">Filtrar</button></div>
+  <div class="buscar">
+    <label class="sr-only" for="q">Buscar</label>
+    <input type="search" id="q" name="q" value="<%= filtros.q %>" placeholder="Buscar por nombre, NIT o suministro">
+    <button class="btn sec" type="submit"><%- icono('search') %> <span>Buscar</span></button>
+  </div>
+  <%- include('../partials/chips', { nombre: 'clasificacion', etiqueta: 'Clasificación', actual: filtros.clasificacion, opciones: [['', 'Todas'], ...Object.entries(C.CLASIFICACIONES)] }) %>
+  <div class="filtros-pie">
+    <button class="btn sec chico sin-js" type="submit">Aplicar filtros</button>
+    <% if (filtros.q || filtros.clasificacion) { %><a class="btn sec chico" href="/proveedores?vista=<%= vista %>"><%- icono('x') %> Quitar filtros</a><% } %>
+  </div>
 </form>
 
 <section class="card">

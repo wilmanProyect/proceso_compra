@@ -1,7 +1,7 @@
 <% const tec = p.tipo_solicitud === 'EQUIPO_TECNOLOGICO'; %>
 <dl class="datos">
   <div><dt>Solicitante</dt><dd><%= p.solicitante_nombre %></dd></div>
-  <div><dt>Departamento</dt><dd><%= p.departamento_nombre || '—' %></dd></div>
+  <div><dt>Área solicitante</dt><dd><%= p.area_nombre || '—' %></dd></div>
   <div><dt>Fecha</dt><dd><%= fmt.fecha(p.fecha_solicitud) %></dd></div>
   <div><dt>Tipo</dt><dd><%= C.TIPOS_SOLICITUD[p.tipo_solicitud] %></dd></div>
   <div><dt>Requiere orden de compra</dt><dd><%= p.requiere_oc ? 'Sí (crítico / activo fijo)' : 'No' %></dd></div>

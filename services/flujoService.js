@@ -2,6 +2,7 @@
 // Cada acción recibe (usuario, proceso, datos, ctx) con datos ya normalizados y valida todo de nuevo.
 const db = require('../config/db');
 const procesoModel = require('../models/procesoModel');
+const formularioModel = require('../models/formularioModel');
 const unidadModel = require('../models/unidadModel');
 const correlativo = require('../utils/correlativo');
 const C = require('../utils/constantes');
@@ -47,8 +48,13 @@ async function aprobarSolicitud(u, p, d, ctx) {
 }
 
 // datos.cotizaciones = [{ orden (1-3), proveedor, contacto, telefono, criterios: {1: 8, ...}, precios: {itemId: precio}, seleccionada }]
+// Calificación de cada criterio del cuadro: de 1 a 10, en medios puntos
+const NOTA_MIN = 1;
+const NOTA_MAX = 10;
+
 function normalizarCuadro(p, d) {
   const usadas = new Set();
+  const erroresCalificacion = [];
   let haySeleccionada = false;
   const cotizaciones = [];
   [].concat(d.cotizaciones || []).forEach((cot) => {
@@ -58,9 +64,14 @@ function normalizarCuadro(p, d) {
     usadas.add(orden);
     const criterios = {};
     const crit = cot.criterios || {};
-    C.CRITERIOS.forEach((_, n) => {
+    C.CRITERIOS.forEach((nombreCrit, n) => {
       const v = numero(crit[n + 1]);
-      if (v !== null) criterios[n + 1] = Math.max(0, Math.min(10, v));
+      if (v === null) return;
+      if (v < NOTA_MIN || v > NOTA_MAX || !Number.isInteger(v * 2)) {
+        erroresCalificacion.push(`Proveedor ${orden} · ${nombreCrit}: la calificación debe ser de ${NOTA_MIN} a ${NOTA_MAX} (se permiten medios puntos, ej. 8,5). Se ingresó ${v}.`);
+        return;
+      }
+      criterios[n + 1] = v;
     });
     const precios = {};
     const pr = cot.precios || {};
@@ -93,6 +104,7 @@ function normalizarCuadro(p, d) {
     fecha_evaluacion: fecha(d.fecha_evaluacion) || fmt.hoy(),
     justificacion: texto(d.justificacion, 4000),
     cotizaciones,
+    erroresCalificacion,
   };
 }
 
@@ -157,6 +169,11 @@ async function resolverProveedores(u, p, d) {
 async function guardarCuadro(u, p, d, ctx) {
   const datos = normalizarCuadro(p, await resolverProveedores(u, p, d));
   const enviar = bool(d.enviar);
+  // Calificación fuera de 1-10: se guarda el resto y se avisa (no se envía)
+  if (datos.erroresCalificacion.length) {
+    await persistirCuadro(u, p, datos, false, ctx);
+    throw new ErrorValidacion(datos.erroresCalificacion);
+  }
   if (enviar) {
     const errores = [];
     const sel = datos.cotizaciones.find((c) => c.seleccionada);
@@ -205,6 +222,7 @@ async function aprobarCuadro(u, p, d, ctx) {
   const unidad = await unidadModel.obtener(p.unidad_id);
   await db.transaccion(async (c) => {
     await procesoModel.firmar(c, p.id, 'CUADRO', 'APROBADO', u, ctx);
+    await formularioModel.congelarDocumento(c, p.id, 'CUADRO');
     if (p.requiere_oc) {
       await procesoModel.actualizar(c, p.id, {
         oc_lugar_entrega: p.oc_lugar_entrega || unidad.lugar_entrega,
@@ -303,6 +321,7 @@ async function autorizarOc(u, p, d, ctx) {
   }
   await db.transaccion(async (c) => {
     await procesoModel.firmar(c, p.id, 'ORDEN_COMPRA', 'AUTORIZADO', u, ctx);
+    await formularioModel.congelarDocumento(c, p.id, 'ORDEN_COMPRA');
     await procesoModel.transicion(c, p.id, 'OC_POR_AUTORIZAR', 'EN_SEGUIMIENTO', u.id, 'Orden de compra autorizada', comentario(d), ctx);
   });
   return `Orden de compra ${fmt.codigoOc(p)} autorizada.`;
@@ -371,6 +390,7 @@ async function guardarRecepcion(u, p, d, ctx) {
     }
     if (enviar && !errores.length) {
       await procesoModel.firmar(c, p.id, 'RECEPCION', 'RECEPCIONADO', u, ctx);
+      await formularioModel.congelarDocumento(c, p.id, 'RECEPCION');
       await proveedorService.registrarIncidenciasRecepcion(c, p, items, u);
       // Sin revisión ni aprobación, y sin comprobante de ingreso: pasa directo a emitir la nota de entrega
       await procesoModel.transicion(c, p.id, 'EN_SEGUIMIENTO', 'EN_ALMACEN', u.id, 'Registro de inspección y recepción completado', '', ctx);
@@ -407,6 +427,7 @@ async function entrega(u, p, d, ctx) {
         await procesoModel.actualizar(c, p.id, { ne_numero: nro, ne_gestion: gestion });
       }
       await procesoModel.firmar(c, p.id, 'NOTA_ENTREGA', 'ENTREGADO', u, ctx);
+      await formularioModel.congelarDocumento(c, p.id, 'NOTA_ENTREGA');
       await procesoModel.transicion(c, p.id, 'EN_ALMACEN', 'CERRADO', u.id, `Nota de entrega emitida: material entregado a ${campos.ne_entregado_a}. Proceso cerrado`, '', ctx);
     }
   });

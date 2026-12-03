@@ -60,7 +60,9 @@ function solicitud(campos, items) {
   const idRV = idUnidad('Río Verde');
   const idZB = idUnidad('Zentta Bio');
   const form = await admin.get('/admin/usuarios/nuevo');
-  const roles = Object.fromEntries([...form.texto.matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const roles = Object.fromEntries([...form.texto.split('id="rol_id"')[1].split('</select>')[0].matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const areasForm = Object.fromEntries([...form.texto.split('id="area_id"')[1].split('</select>')[0].matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const areaId = areasForm['Operaciones'];
   ok(Object.keys(roles).length === 6, `6 roles: ${Object.keys(roles).join(', ')}`);
 
   const usuarios = {
@@ -70,12 +72,36 @@ function solicitud(campos, items) {
   const c = {};
   for (const [u, rol] of Object.entries(usuarios)) {
     const r = await admin.post('/admin/usuarios/nuevo', {
-      usuario: `${u}${sufijo}`, nombre: `${u} prueba`, cargo: rol, rol_id: roles[rol], password: 'clave12345', unidades: [idRV],
+      usuario: `${u}${sufijo}`, nombre: `${u} prueba`, cargo: rol, rol_id: roles[rol], password: 'clave12345', area_id: areaId, unidades: [idRV],
     });
     ok(r.status === 302 && r.location === '/admin/usuarios', `Crear usuario ${u}`);
     c[u] = new Cliente();
     await c[u].login(`${u}${sufijo}`, 'clave12345');
   }
+
+  // ---------- Áreas ----------
+  let ra = await admin.post('/admin/areas', { nombre: `Logística ${sufijo}` });
+  let pa = await admin.get('/admin/areas');
+  const idLog = (pa.texto.match(new RegExp(`id="area-(\\d+)"[^>]*value="Logística ${sufijo}"`)) || [])[1];
+  ok(ra.location === '/admin/areas' && idLog, 'Admin crea un área');
+  await admin.post('/admin/areas', { nombre: `logística ${sufijo}` });
+  ok(/Ya existe el área/.test(flash((await admin.get('/admin/areas')).texto)), 'No se repite el nombre de un área');
+  ra = await admin.post('/admin/usuarios/nuevo', { usuario: `sinarea${sufijo}`, nombre: 'Sin área', rol_id: roles['Contador'], password: 'clave12345', unidades: [idRV] });
+  ok(ra.location === '/admin/usuarios/nuevo' && /Seleccione el área/.test(flash((await admin.get('/admin/usuarios/nuevo')).texto)), 'El área del usuario es obligatoria');
+  await admin.post('/admin/usuarios/nuevo', { usuario: `log${sufijo}`, nombre: 'Logística prueba', rol_id: roles['Coordinador de Área'], area_id: idLog, password: 'clave12345', unidades: [idRV] });
+  pa = await admin.get('/admin/usuarios');
+  ok(pa.texto.includes(`Logística ${sufijo}`), 'La lista de usuarios muestra el área');
+  const cLog = new Cliente();
+  await cLog.login(`log${sufijo}`, 'clave12345');
+  let pl = await cLog.get('/procesos/nuevo');
+  ok(pl.texto.includes(`usuario-area`) && new RegExp(`<option value="${idLog}" selected>Logística ${sufijo}<`).test(pl.texto), 'Menú y solicitud con el área del usuario');
+  ok(pl.texto.includes('btn-usuario') && pl.texto.includes('Cerrar sesión') && pl.texto.includes('#i-log-out'), 'Botones Mi cuenta y Cerrar sesión con ícono');
+  await admin.post(`/admin/areas/${idLog}`, { activo: '0' });
+  pl = await cLog.get('/procesos/nuevo');
+  ok(!pl.texto.includes(`<option value="${idLog}"`), 'Un área desactivada ya no se ofrece en la solicitud');
+  await admin.post(`/admin/areas/${idLog}`, { nombre: `Logística y Almacén ${sufijo}`, activo: '1' });
+  ok((await admin.get('/admin/areas')).texto.includes(`Logística y Almacén ${sufijo}`), 'Se puede renombrar y reactivar un área');
+  ok((await c.coord.get('/admin/areas')).status === 403, 'Sin permiso no se administran las áreas');
 
   const malo = new Cliente();
   await malo.get('/login');
@@ -85,16 +111,17 @@ function solicitud(campos, items) {
   const nuevo = await c.coord.get('/procesos/nuevo');
   ok(nuevo.texto.includes('Río Verde') && !nuevo.texto.includes('Zentta Bio'), 'Coordinador solo ve su unidad asignada');
   ok(nuevo.texto.includes('asistente-nav'), 'Nueva solicitud como asistente de 4 partes');
-  const depRV = nuevo.texto.match(new RegExp(`<option value="(\\d+)" data-unidad="${idRV}"`))[1];
+  const depRV = (nuevo.texto.split('id="area_id"')[1].match(/<option value="(\d+)" selected>([^<]+)</) || [])[1];
+  ok(depRV === areaId, 'La solicitud viene con el área del usuario');
 
   let r = await c.coord.postMultipart('/procesos', solicitud(
-    { unidad_id: idZB, tipo_solicitud: 'COMPRA', departamento_id: depRV }, [{ descripcion: 'X', cantidad: '1' }],
+    { unidad_id: idZB, tipo_solicitud: 'COMPRA', area_id: depRV }, [{ descripcion: 'X', cantidad: '1' }],
   ));
   ok(r.location === '/procesos/nuevo', 'No puede crear procesos en una unidad no asignada');
   await c.coord.get('/procesos/nuevo');
 
   const f = solicitud(
-    { unidad_id: idRV, tipo_solicitud: 'COMPRA', departamento_id: depRV, prioridad: 'ALTA', requiere_oc: 'on', monto_estimado: '5000', comentarios: 'Reposición de riego' },
+    { unidad_id: idRV, tipo_solicitud: 'COMPRA', area_id: depRV, prioridad: 'ALTA', requiere_oc: 'on', monto_estimado: '5000', comentarios: 'Reposición de riego' },
     [{ descripcion: 'Bomba de agua 2HP', cantidad: '2', unidad: 'pza' }, { descripcion: 'Manguera 1"', cantidad: '50', unidad: 'm' }],
   );
   f.append('archivos', new Blob(['%PDF-1.4 prueba'], { type: 'application/pdf' }), 'proforma ñandú.pdf');
@@ -129,6 +156,19 @@ function solicitud(campos, items) {
   r = await c.compras.post('/proveedores', { razon_social: `Agro Insumos SRL ${sufijo}`, nit: `NIT-${sufijo}`, clasificacion: 'CRITICO', contacto: 'Ana' });
   const idProv = (r.location || '').split('/').pop();
   ok(/^\d+$/.test(idProv), 'Compras registra un proveedor en el registro');
+  d = await c.compras.get(ruta);
+  ok(!d.texto.includes(`<option value="${idProv}"`), 'Proveedor sin evaluar no aparece en la lista del cuadro');
+  // Compras lo evalúa y Gerencia aprueba la evaluación: recién entonces se puede elegir
+  r = await c.compras.post(`/proveedores/${idProv}/evaluaciones`, { unidad_id: idRV });
+  const idEval = (r.location || '').split('/').pop();
+  const notas = { fecha_evaluacion: '2026-11-17', observaciones: 'Prueba' };
+  [9, 9, 8, 9, 8, 9].forEach((n, i) => { notas[`criterios[c${i + 1}][nota]`] = String(n); notas[`criterios[c${i + 1}][comentario]`] = ''; });
+  await c.compras.get(`/proveedores/evaluaciones/${idEval}`);
+  await c.compras.post(`/proveedores/evaluaciones/${idEval}`, { ...notas, 'acciones[mantener]': 'on', accion: 'enviar' });
+  await c.gerente.get(`/proveedores/evaluaciones/${idEval}`);
+  await c.gerente.post(`/proveedores/evaluaciones/${idEval}/aprobar`, { decision: 'aprobar', meses_reevaluacion: '12' });
+  d = await c.compras.get(ruta);
+  ok(d.texto.includes(`<option value="${idProv}"`), 'Evaluado y aprobado: ya aparece en la lista del cuadro');
   ini = await c.compras.get('/');
   ok(ini.texto.includes('Registrar las cotizaciones de los proveedores'), 'Compras ve la tarea de cotizar');
   d = await c.compras.get(ruta);
@@ -224,13 +264,13 @@ function solicitud(campos, items) {
   // ---------- Stock y servicio ----------
   await c.coord.get('/procesos/nuevo');
   r = await c.coord.postMultipart('/procesos', solicitud(
-    { unidad_id: idRV, tipo_solicitud: 'COMPRA', departamento_id: depRV, existe_stock: 'on' }, [{ descripcion: 'Guantes', cantidad: '10' }],
+    { unidad_id: idRV, tipo_solicitud: 'COMPRA', area_id: depRV, existe_stock: 'on' }, [{ descripcion: 'Guantes', cantidad: '10' }],
   ));
   ok(estado((await c.coord.get(r.location)).texto) === 'Atendido con stock', 'Existe en stock → atendido con stock');
 
   await c.coord.get('/procesos/nuevo');
   r = await c.coord.postMultipart('/procesos', solicitud(
-    { unidad_id: idRV, tipo_solicitud: 'SERVICIO', departamento_id: depRV }, [{ descripcion: 'Mantenimiento de tractor', cantidad: '1' }],
+    { unidad_id: idRV, tipo_solicitud: 'SERVICIO', area_id: depRV }, [{ descripcion: 'Mantenimiento de tractor', cantidad: '1' }],
   ));
   const ruta3 = r.location;
   await c.gerente.get(ruta3);

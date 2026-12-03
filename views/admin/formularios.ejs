@@ -6,18 +6,19 @@
   <a class="btn" href="/admin/formularios/nuevo<%= filtros.unidad ? `?unidad=${filtros.unidad}` : '' %>"><%- icono('plus') %> Nuevo formulario</a>
 </div>
 
-<form class="filtros" method="get" action="/admin/formularios" style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:1rem">
-  <div style="min-width:220px"><label for="q">Buscar</label><input type="text" id="q" name="q" value="<%= filtros.q %>" placeholder="Código, título o proceso"></div>
-  <div><label for="unidad">Unidad</label>
-    <select id="unidad" name="unidad"><option value="">Todas</option>
-      <% unidades.forEach((u) => { %><option value="<%= u.id %>" <%= filtros.unidad === u.id ? 'selected' : '' %>><%= u.nombre %></option><% }) %></select></div>
-  <div><label for="tipo">Tipo de documento</label>
-    <select id="tipo" name="tipo"><option value="">Todos</option>
-      <% tipos.forEach((t) => { %><option value="<%= t.id %>" <%= filtros.tipo === t.id ? 'selected' : '' %>><%= t.nombre %></option><% }) %></select></div>
-  <div><label for="estado">Estado</label>
-    <select id="estado" name="estado"><option value="">Todos</option>
-      <% Object.entries(C.ESTADOS_FORMULARIO).forEach(([k, v]) => { %><option value="<%= k %>" <%= filtros.estado === k ? 'selected' : '' %>><%= v %></option><% }) %></select></div>
-  <div><button class="btn sec">Filtrar</button></div>
+<form class="filtros" method="get" action="/admin/formularios" role="search">
+  <div class="buscar">
+    <label class="sr-only" for="q">Buscar</label>
+    <input type="search" id="q" name="q" value="<%= filtros.q %>" placeholder="Buscar por código, título o proceso">
+    <button class="btn sec" type="submit"><%- icono('search') %> <span>Buscar</span></button>
+  </div>
+  <%- include('../partials/chips', { nombre: 'unidad', etiqueta: 'Unidad', actual: filtros.unidad, opciones: [['', 'Todas'], ...unidades.map((u) => [u.id, u.nombre])] }) %>
+  <%- include('../partials/chips', { nombre: 'tipo', etiqueta: 'Tipo de documento', actual: filtros.tipo, opciones: [['', 'Todos'], ...tipos.filter((t) => t.activo || t.id === filtros.tipo).map((t) => [t.id, t.nombre])] }) %>
+  <%- include('../partials/chips', { nombre: 'estado', etiqueta: 'Estado', actual: filtros.estado, opciones: [['', 'Todos'], ...Object.entries(C.ESTADOS_FORMULARIO)] }) %>
+  <div class="filtros-pie">
+    <button class="btn sec chico sin-js" type="submit">Aplicar filtros</button>
+    <% if (filtros.q || filtros.unidad || filtros.tipo || filtros.estado) { %><a class="btn sec chico" href="/admin/formularios"><%- icono('x') %> Quitar filtros</a><% } %>
+  </div>
 </form>
 
 <section class="card">

@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const db = require('../../config/db');
 const procesoModel = require('../../models/procesoModel');
 const unidadModel = require('../../models/unidadModel');
+const areaModel = require('../../models/areaModel');
 const procesoService = require('../../services/procesoService');
 const adjuntoService = require('../../services/adjuntoService');
 const C = require('../../utils/constantes');
@@ -23,8 +24,8 @@ const MAX_OPERACIONES = 50;
 const catalogos = api(async (req, res) => {
   const unidades = await procesoService.unidadesPermitidas(req.usuario);
   const ids = unidades.map((u) => u.id);
-  const [departamentos, formularios] = await Promise.all([
-    unidadModel.departamentosActivos(),
+  const [areas, formularios] = await Promise.all([
+    areaModel.listar({ soloActivas: true }),
     db.query(
       `SELECT unidad_id, clave AS tipo, codigo, version AS revision, version, titulo, to_char(fecha, 'DD/MM/YYYY') AS fecha
        FROM formularios WHERE clave IS NOT NULL AND unidad_id = ANY($1) ORDER BY unidad_id, clave`,
@@ -38,7 +39,7 @@ const catalogos = api(async (req, res) => {
       logo_url: u.logo ? `/img/${u.logo}` : null, codigo_revision: u.codigo_revision, lugar_entrega: u.lugar_entrega,
       lugar_cobranza: u.lugar_cobranza, datos_factura: u.datos_factura, notas_oc: u.notas_oc,
     })),
-    departamentos: departamentos.filter((d) => ids.includes(d.unidad_id)),
+    areas: areas.map((a) => ({ id: a.id, nombre: a.nombre })),
     formularios: formularios.rows,
     constantes: {
       estados: C.ESTADOS,
@@ -89,7 +90,7 @@ const listar = api(async (req, res) => {
       id: Number(p.id), uuid: p.uuid, sync_version: Number(p.sync_version), codigo: fmt.codigoRequerimiento(p),
       codigo_oc: fmt.codigoOc(p) || null, estado: p.estado, tipo_solicitud: p.tipo_solicitud, prioridad: p.prioridad,
       fecha_solicitud: p.fecha_solicitud, unidad_id: p.unidad_id, sigla: p.sigla, unidad_nombre: p.unidad_nombre,
-      solicitante_id: Number(p.solicitante_id), solicitante_nombre: p.solicitante_nombre, departamento_nombre: p.departamento_nombre,
+      solicitante_id: Number(p.solicitante_id), solicitante_nombre: p.solicitante_nombre, area_nombre: p.area_nombre,
       primer_item: p.primer_item, total_items: p.total_items, proveedor_adjudicado: p.proveedor_adjudicado,
       total_adjudicado: p.total_adjudicado === null ? null : Number(p.total_adjudicado), moneda: p.moneda, actualizado_en: p.actualizado_en,
     })),

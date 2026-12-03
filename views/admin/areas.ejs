@@ -1,0 +1,39 @@
+<div class="page-head">
+  <div><h1>Áreas</h1><p class="muted">Áreas del personal, comunes a las 6 unidades de negocio. Cada usuario pertenece a un área y sus solicitudes salen con esa área.</p></div>
+</div>
+
+<form method="post" action="/admin/areas" class="card grid g2 area-nueva">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div>
+    <label for="nombre-area">Nueva área</label>
+    <input type="text" id="nombre-area" name="nombre" required maxlength="120" placeholder="Ej.: Logística">
+  </div>
+  <div class="btn-row"><button class="btn"><%- icono('plus') %> Agregar área</button></div>
+</form>
+
+<section class="card">
+  <ul class="areas-lista">
+    <% lista.forEach((a) => { %>
+      <li class="area-fila">
+        <div class="area-nombre">
+          <label class="sr-only" for="area-<%= a.id %>">Nombre del área</label>
+          <input type="text" id="area-<%= a.id %>" name="nombre" form="form-area-<%= a.id %>" value="<%= a.nombre %>" required maxlength="120">
+        </div>
+        <span class="area-usuarios"><%- icono('users') %> <%= a.usuarios_total %> <%= a.usuarios_total === 1 ? 'usuario' : 'usuarios' %></span>
+        <span class="badge <%= a.activo ? 'cerrado' : 'neutro' %>"><%= a.activo ? 'Activa' : 'Desactivada' %></span>
+        <div class="btn-row">
+          <button class="btn sec chico" form="form-area-<%= a.id %>"><%- icono('save') %> Guardar</button>
+          <button class="btn sec chico" form="estado-area-<%= a.id %>"><%= a.activo ? 'Desactivar' : 'Activar' %></button>
+        </div>
+      </li>
+    <% }) %>
+  </ul>
+  <p class="ayuda">Al desactivar un área ya no se puede elegir para usuarios nuevos ni solicitudes; los usuarios que la tienen la conservan.</p>
+  <% lista.forEach((a) => { %>
+    <form method="post" action="/admin/areas/<%= a.id %>" id="form-area-<%= a.id %>" hidden><input type="hidden" name="_csrf" value="<%= csrfToken %>"></form>
+    <form method="post" action="/admin/areas/<%= a.id %>" id="estado-area-<%= a.id %>" hidden>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="activo" value="<%= a.activo ? '0' : '1' %>">
+    </form>
+  <% }) %>
+</section>

@@ -1,0 +1,25 @@
+<div class="page-head">
+  <div><h1>Nuevo rol</h1><p class="muted">Después de crearlo, marque sus permisos en la pantalla de Roles y permisos.</p></div>
+  <a class="btn sec" href="/admin/roles">Volver</a>
+</div>
+
+<% if (errores.length) { %>
+  <div class="alert error" role="alert"><ul><% errores.forEach((e) => { %><li><%= e %></li><% }) %></ul></div>
+<% } %>
+
+<form method="post" action="/admin/roles/nuevo" class="card grid g2">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div>
+    <label for="nombre">Nombre del rol *</label>
+    <input type="text" id="nombre" name="nombre" value="<%= datos.nombre || '' %>" required maxlength="100" placeholder="Ej.: Jefe de Almacén" autofocus>
+  </div>
+  <div>
+    <label for="copiar_de">Empezar con los permisos de</label>
+    <select id="copiar_de" name="copiar_de">
+      <option value="">Ninguno (sin permisos)</option>
+      <% roles.forEach((r) => { %><option value="<%= r.id %>" <%= String(datos.copiar_de) === String(r.id) ? 'selected' : '' %>><%= r.nombre %></option><% }) %>
+    </select>
+    <p class="ayuda">Opcional. Copia los permisos de un rol que ya existe; luego los puede ajustar.</p>
+  </div>
+  <div class="btn-row span-all"><button class="btn"><%- icono('plus') %> Crear rol</button></div>
+</form>

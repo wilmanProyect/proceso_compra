@@ -38,6 +38,7 @@ class Cliente {
 let fallos = 0;
 function ok(cond, msg) { console.log(`${cond ? '✔' : '✘'} ${msg}`); if (!cond) fallos += 1; }
 function flash(t) { return [...t.matchAll(/<div class="alert (ok|error)"[^>]*>([^<]+)</g)].map((x) => x[2].trim()).join(' | '); }
+function estado(t) { const m = t.match(/<span class="badge (?:pendiente|proceso|cerrado|rechazado)">([^<]+)<\/span>/); return m && m[1]; }
 const idDe = (loc) => (loc || '').split('?')[0].split('/').pop();
 
 // criterios c1..c6: valor 1..10 o 'NA'
@@ -53,13 +54,15 @@ function evaluacion(notas, extra = {}) {
   const unidades = await admin.get('/admin/unidades');
   const idRV = unidades.texto.match(/href="\/admin\/unidades\/(\d+)"[^>]*>[\s\S]{0,400}?Río Verde/)[1];
   const form = await admin.get('/admin/usuarios/nuevo');
-  const roles = Object.fromEntries([...form.texto.matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const roles = Object.fromEntries([...form.texto.split('id="rol_id"')[1].split('</select>')[0].matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const areasForm = Object.fromEntries([...form.texto.split('id="area_id"')[1].split('</select>')[0].matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const areaId = areasForm['Operaciones'];
   const u = {
     compras: 'Responsable de Compras', adm: 'Coordinador Adm. y RRHH', gerente: 'Gerencia General / Financiera', coord: 'Coordinador de Área',
   };
   const c = {};
   for (const [k, rol] of Object.entries(u)) {
-    await admin.post('/admin/usuarios/nuevo', { usuario: `p${k}${sufijo}`, nombre: `${k} prov`, cargo: rol, rol_id: roles[rol], password: 'clave12345', unidades: [idRV] });
+    await admin.post('/admin/usuarios/nuevo', { usuario: `p${k}${sufijo}`, nombre: `${k} prov`, cargo: rol, rol_id: roles[rol], password: 'clave12345', area_id: areaId, unidades: [idRV] });
     c[k] = new Cliente();
     await c[k].login(`p${k}${sufijo}`, 'clave12345');
   }
@@ -131,9 +134,9 @@ function evaluacion(notas, extra = {}) {
 
   // ---------- Proceso de compra con el registro ----------
   const nuevo = await c.coord.get('/procesos/nuevo');
-  const dep = nuevo.texto.match(new RegExp(`<option value="(\\d+)" data-unidad="${idRV}"`))[1];
+  const dep = areaId;
   const f = new FormData();
-  Object.entries({ unidad_id: idRV, tipo_solicitud: 'COMPRA', departamento_id: dep }).forEach(([k, v]) => f.append(k, v));
+  Object.entries({ unidad_id: idRV, tipo_solicitud: 'COMPRA', area_id: dep }).forEach(([k, v]) => f.append(k, v));
   f.append('items[0][descripcion]', 'Bolsas de semilla'); f.append('items[0][cantidad]', '10'); f.append('items[0][unidad]', 'pza');
   r = await c.coord.postMultipart('/procesos', f);
   const ruta = r.location;
@@ -144,6 +147,34 @@ function evaluacion(notas, extra = {}) {
   ok(d.texto.includes(`Semillas del Sur ${sufijo}`) && !d.texto.includes(`<option value="${B}"`), 'Cuadro: ofrece proveedores aprobados y no los No aprobados');
   await c.compras.post(`${ruta}/cuadro`, { 'cot[p1][proveedor_id]': B, [`cot[p1][precio][i${item}]`]: '50', seleccionada: 'p1', justificacion: 'x', accion: 'guardar' });
   ok(/no se puede elegir/.test(flash((await c.compras.get(ruta)).texto)), 'Elegir un proveedor No aprobado se rechaza');
+
+  // Proveedor registrado pero sin evaluar: no está en la lista; solo como ocasional / de emergencia
+  r = await c.compras.post('/proveedores', { razon_social: `Ferretería Nueva ${sufijo}`, nit: `C-${sufijo}`, clasificacion: 'NO_CRITICO' });
+  const CN = idDe(r.location);
+  d = await c.compras.get(ruta);
+  ok(!d.texto.includes(`<option value="${CN}"`), 'Cuadro: un proveedor sin evaluar no aparece en la lista');
+  await c.compras.post(`${ruta}/cuadro`, { 'cot[p1][proveedor_id]': CN, [`cot[p1][precio][i${item}]`]: '50', seleccionada: 'p1', justificacion: 'x', accion: 'guardar' });
+  ok(/todavía no fue evaluado y aprobado/.test(flash((await c.compras.get(ruta)).texto)), 'Elegir por id un proveedor sin evaluar se rechaza');
+  await c.compras.post(`${ruta}/cuadro`, {
+    'cot[p1][proveedor_id]': 'ocasional', 'cot[p1][ocasional_nombre]': `Ferretería Nueva ${sufijo}`, 'cot[p1][ocasional_nit]': `C-${sufijo}`,
+    [`cot[p1][precio][i${item}]`]: '50', seleccionada: 'p1', justificacion: 'x', accion: 'guardar',
+  });
+  d = await c.compras.get(ruta);
+  ok(!flash(d.texto) || /guardado/.test(flash(d.texto)), 'Como ocasional / de emergencia sí se puede usar');
+  ok(d.texto.includes(`<option value="${CN}" selected`) && d.texto.includes('(ocasional / de emergencia)'), 'Queda en el cuadro marcado como ocasional / de emergencia');
+  ok((await c.compras.get(`/proveedores/${CN}`)).texto.includes('Usado como proveedor ocasional'), 'La ficha registra que se usó como ocasional');
+  await c.compras.post(`${ruta}/cuadro`, { 'cot[p1][proveedor_id]': CN, [`cot[p1][precio][i${item}]`]: '50', seleccionada: 'p1', justificacion: 'x', accion: 'guardar' });
+  ok(!/todavía no fue evaluado/.test(flash((await c.compras.get(ruta)).texto)), 'Volver a guardar el cuadro con ese ocasional no da error');
+
+  // Calificación del cuadro: siempre visible, de 1 a 10
+  ok(d.texto.includes('Calificación (1 a 10)') && !/<summary[^>]*>Calificación/.test(d.texto) && d.texto.includes('min="1" max="10" step="0.5"'),
+    'Cuadro: la calificación está siempre visible (no desplegable) con límite 1 a 10');
+  await c.compras.post(`${ruta}/cuadro`, { 'cot[p1][proveedor_id]': A, [`cot[p1][precio][i${item}]`]: '50', 'cot[p1][criterio][c1]': '11', 'cot[p1][criterio][c2]': '0', seleccionada: 'p1', justificacion: 'x', accion: 'enviar' });
+  d = await c.compras.get(ruta);
+  ok(/debe ser de 1 a 10/.test(flash(d.texto)) && estado(d.texto) === 'En cotización', 'Calificación 11 o 0 se rechaza y no se envía');
+  await c.compras.post(`${ruta}/cuadro`, { 'cot[p1][proveedor_id]': A, [`cot[p1][precio][i${item}]`]: '50', 'cot[p1][criterio][c1]': '8.5', 'cot[p1][criterio][c2]': '10', seleccionada: 'p1', justificacion: 'x', accion: 'guardar' });
+  d = await c.compras.get(ruta);
+  ok(/name="cot\[p1\]\[criterio\]\[c1\]" value="8.5"/.test(d.texto) && /name="cot\[p1\]\[criterio\]\[c2\]" value="10"/.test(d.texto), 'Calificación con medio punto (8,5) y 10 se guardan');
   await c.compras.post(`${ruta}/cuadro`, { 'cot[p1][proveedor_id]': A, [`cot[p1][precio][i${item}]`]: '50', seleccionada: 'p1', justificacion: 'Proveedor aprobado', accion: 'enviar' });
   await c.gerente.get(ruta);
   await c.gerente.post(`${ruta}/aprobar-cuadro`, { decision: 'aprobar' });
@@ -160,7 +191,7 @@ function evaluacion(notas, extra = {}) {
 
   // Proveedor ocasional / de emergencia
   const f2 = new FormData();
-  Object.entries({ unidad_id: idRV, tipo_solicitud: 'SERVICIO', departamento_id: dep }).forEach(([k, v]) => f2.append(k, v));
+  Object.entries({ unidad_id: idRV, tipo_solicitud: 'SERVICIO', area_id: dep }).forEach(([k, v]) => f2.append(k, v));
   f2.append('items[0][descripcion]', 'Reparación urgente'); f2.append('items[0][cantidad]', '1');
   r = await c.coord.postMultipart('/procesos', f2);
   const ruta2 = r.location;
@@ -203,6 +234,63 @@ function evaluacion(notas, extra = {}) {
   const bytes = Buffer.from(await csv.arrayBuffer());
   ok(/text\/csv/.test(csv.headers.get('content-type')) && bytes.slice(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))
     && bytes.toString('utf8').includes(`Semillas del Sur ${sufijo}`), 'Exportar el listado a Excel (CSV con BOM)');
+
+  // ---------- Nuevos roles ----------
+  ok((await admin.get('/admin/roles')).texto.includes('href="/admin/roles/nuevo"'), 'Roles: botón "Nuevo rol"');
+  ok((await c.compras.get('/admin/roles/nuevo')).status === 403, 'Solo el administrador crea roles');
+  await admin.get('/admin/roles/nuevo');
+  r = await admin.post('/admin/roles/nuevo', { nombre: `Jefe de Almacén ${sufijo}`, copiar_de: roles['Responsable de Compras'] });
+  ok(r.location === '/admin/roles', 'Crear rol nuevo');
+  r = await admin.get('/admin/roles');
+  const idRol = (r.texto.match(new RegExp(`id="eliminar-rol-(\\d+)"`)) || [])[1];
+  ok(r.texto.includes(`Jefe de Almacén ${sufijo}`) && new RegExp(`name="permisos\\[r${idRol}\\]" value="cotizacion.gestionar"[^>]*checked`).test(r.texto),
+    'El rol nuevo aparece en la matriz con los permisos copiados');
+  ok((await admin.get('/admin/usuarios/nuevo')).texto.includes(`Jefe de Almacén ${sufijo}</option>`), 'El rol nuevo se puede asignar a usuarios');
+  ok((await admin.post('/admin/roles/nuevo', { nombre: `jefe de almacén ${sufijo}` })).status === 422, 'No se repite el nombre de un rol');
+  await admin.post('/admin/usuarios/nuevo', { usuario: `alm${sufijo}`, nombre: 'Almacén', cargo: 'Jefe', rol_id: idRol, password: 'clave12345', area_id: areaId, unidades: [idRV] });
+  await admin.post(`/admin/roles/${idRol}/eliminar`, {});
+  ok(/tiene 1 usuario/.test(flash((await admin.get('/admin/roles')).texto)), 'Un rol con usuarios no se puede eliminar');
+  await admin.post(`/admin/roles/${roles['Responsable de Compras']}/eliminar`, {});
+  ok(/del sistema no se pueden eliminar/.test(flash((await admin.get('/admin/roles')).texto)), 'Los roles del sistema no se pueden eliminar');
+  await admin.post('/admin/roles/nuevo', { nombre: `Temporal ${sufijo}` });
+  const idTemp = ((await admin.get('/admin/roles')).texto.match(/id="eliminar-rol-(\d+)"[^]*id="eliminar-rol-(\d+)"/) || [])[2];
+  await admin.post(`/admin/roles/${idTemp}/eliminar`, {});
+  r = await admin.get('/admin/roles');
+  ok(idTemp && !r.texto.includes(`id="eliminar-rol-${idTemp}"`) && /eliminado/.test(flash(r.texto)), 'Un rol creado y sin usuarios se puede eliminar');
+
+  // ---------- Encabezados congelados en documentos terminados ----------
+  // Se modifican el formulario del cuadro (versión 2 → 3), el de evaluación y los datos de la unidad.
+  async function editarFormulario(q, cambios) {
+    const lista = await admin.get(`/admin/formularios?unidad=${idRV}&q=${encodeURIComponent(q)}`);
+    const id = lista.texto.match(/href="\/admin\/formularios\/(\d+)"/)[1];
+    const fm = (await admin.get(`/admin/formularios/${id}`)).texto;
+    const valor = (n) => (fm.match(new RegExp(`name="${n}" value="([^"]*)"`)) || [])[1] || '';
+    await admin.post(`/admin/formularios/${id}`, {
+      tipo_documento_id: fm.match(/<option value="(\d+)" selected>/)[1], proceso_area: valor('proceso_area'), codigo: valor('codigo'),
+      version: valor('version'), titulo: valor('titulo'), fecha: valor('fecha'), estado: 'APROBADO', ...cambios,
+    });
+  }
+  const evAntes = (await c.coord.get(`/proveedores/evaluaciones/${EA}/imprimir`)).texto.match(/Versión: ([^<]*)</)[1];
+  await editarFormulario('CUADRO COMPARATIVO', { version: '3', titulo: 'cuadro comparativo modificado' });
+  await editarFormulario('FCOM.02.1', { version: '7' });
+  const fu = new FormData();
+  Object.entries({ nombre: 'Río Verde', razon_social: 'RAZON SOCIAL MODIFICADA', codigo_revision: 'RV.99.999', activo: 'on' }).forEach(([k, v]) => fu.append(k, v));
+  await admin.get(`/admin/unidades/${idRV}`);
+  await admin.postMultipart(`/admin/unidades/${idRV}`, fu);
+
+  r = await c.coord.get(`${ruta}/imprimir/cuadro`);
+  ok(r.texto.includes('Versión: 2') && r.texto.includes('CUADRO COMPARATIVO DE COTIZACIONES') && !r.texto.includes('MODIFICADO')
+    && !r.texto.includes('RV.99.999'), 'Cuadro aprobado: conserva el encabezado y los datos de la unidad con que se terminó');
+  r = await c.coord.get(`${ruta}/imprimir/solicitud`);
+  ok(!r.texto.includes('RAZON SOCIAL MODIFICADA') && !r.texto.includes('RV.99.999'), 'Solicitud enviada: conserva razón social y código de revisión');
+  r = await c.coord.get(`${ruta2}/imprimir/cuadro`);
+  ok(r.texto.includes('Versión: 3') && r.texto.includes('CUADRO COMPARATIVO MODIFICADO') && r.texto.includes('RV.99.999'),
+    'Cuadro en curso: toma el encabezado vigente');
+  r = await c.coord.get(`/proveedores/evaluaciones/${EA}/imprimir`);
+  ok(r.texto.includes(`Versión: ${evAntes}<`) && !r.texto.includes('Versión: 7') && !r.texto.includes('RV.99.999'),
+    'Evaluación aprobada: conserva su encabezado');
+  r = await c.coord.get(ruta);
+  ok(r.status === 200, 'El proceso terminado se sigue abriendo');
 
   console.log(fallos ? `\n${fallos} FALLO(S)` : '\nTODO OK');
   process.exit(fallos ? 1 : 0);

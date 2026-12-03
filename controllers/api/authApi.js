@@ -17,7 +17,7 @@ function hash(token) { return crypto.createHash('sha256').update(token).digest('
 function perfil(u) {
   return {
     id: Number(u.id), usuario: u.usuario, nombre: u.nombre, cargo: u.cargo, email: u.email,
-    rol_codigo: u.rol_codigo, rol_nombre: u.rol_nombre, permisos: u.permisos, unidades: u.unidades.map(Number),
+    rol_codigo: u.rol_codigo, rol_nombre: u.rol_nombre, area_id: u.area_id, area_nombre: u.area_nombre, permisos: u.permisos, unidades: u.unidades.map(Number),
   };
 }
 

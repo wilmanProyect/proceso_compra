@@ -67,11 +67,15 @@ router.get('/admin/usuarios/:id', requierePermiso('admin.usuarios'), admin.formu
 router.post('/admin/usuarios/:id', requierePermiso('admin.usuarios'), admin.guardarUsuario);
 router.get('/admin/roles', requierePermiso('admin.roles'), admin.roles);
 router.post('/admin/roles', requierePermiso('admin.roles'), admin.guardarRoles);
+router.get('/admin/roles/nuevo', requierePermiso('admin.roles'), admin.nuevoRol);
+router.post('/admin/roles/nuevo', requierePermiso('admin.roles'), admin.crearRol);
+router.post('/admin/roles/:id/eliminar', requierePermiso('admin.roles'), admin.eliminarRol);
 router.get('/admin/unidades', requierePermiso('admin.unidades'), admin.unidades);
 router.get('/admin/unidades/:id', requierePermiso('admin.unidades'), admin.formularioUnidad);
 router.post('/admin/unidades/:id', requierePermiso('admin.unidades'), subirLogo, csrfMultipart, admin.guardarUnidad);
-router.post('/admin/unidades/:id/departamentos', requierePermiso('admin.unidades'), admin.agregarDepartamento);
-router.post('/admin/unidades/:id/departamentos/:depId', requierePermiso('admin.unidades'), admin.cambiarDepartamento);
+router.get('/admin/areas', requierePermiso('admin.areas'), admin.areas);
+router.post('/admin/areas', requierePermiso('admin.areas'), admin.crearArea);
+router.post('/admin/areas/:id', requierePermiso('admin.areas'), admin.guardarArea);
 
 // Formularios electrónicos (encabezados)
 router.get('/admin/formularios', requierePermiso('admin.formularios'), formularios.listar);

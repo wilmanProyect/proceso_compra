@@ -73,7 +73,9 @@ const opp = (tipo, procesoUuid, datos = {}, estadoEsperado) => ({
   const unidades = await admin.req('/admin/unidades');
   const idRV = unidades.texto.match(/href="\/admin\/unidades\/(\d+)"[^>]*>[\s\S]{0,400}?Río Verde/)[1];
   const form = await admin.req('/admin/usuarios/nuevo');
-  const roles = Object.fromEntries([...form.texto.matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const roles = Object.fromEntries([...form.texto.split('id="rol_id"')[1].split('</select>')[0].matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const areasForm = Object.fromEntries([...form.texto.split('id="area_id"')[1].split('</select>')[0].matchAll(/<option value="(\d+)"[^>]*>([^<]+)<\/option>/g)].map((m) => [m[2], m[1]]));
+  const areaId = areasForm['Operaciones'];
   const rolesUsuarios = {
     coord: 'Coordinador de Área', gerente: 'Gerencia General / Financiera', compras: 'Responsable de Compras',
     contador: 'Contador', adm: 'Coordinador Adm. y RRHH', otro: 'Coordinador de Área',
@@ -81,7 +83,7 @@ const opp = (tipo, procesoUuid, datos = {}, estadoEsperado) => ({
   for (const [u, rol] of Object.entries(rolesUsuarios)) {
     await admin.req('/admin/usuarios/nuevo');
     const r = await admin.post('/admin/usuarios/nuevo', {
-      usuario: `api${u}${sufijo}`, nombre: `${u} api`, cargo: rol, rol_id: roles[rol], password: 'clave12345', unidades: [idRV],
+      usuario: `api${u}${sufijo}`, nombre: `${u} api`, cargo: rol, rol_id: roles[rol], password: 'clave12345', area_id: areaId, unidades: [idRV],
     });
     if (r.status !== 302) throw new Error(`No se pudo crear ${u}`);
   }
@@ -107,19 +109,20 @@ const opp = (tipo, procesoUuid, datos = {}, estadoEsperado) => ({
   let r = await a.coord.req('GET', '/catalogos');
   const cat = r.json;
   ok(r.status === 200 && cat.unidades.length === 1 && cat.unidades[0].sigla === 'RV', 'Catálogos: solo la unidad asignada');
-  ok(cat.departamentos.length > 0 && cat.formularios.length > 0 && cat.constantes.criterios.length === 8, 'Catálogos: departamentos, formularios y constantes');
+  ok(cat.areas.length > 0 && cat.formularios.length > 0 && cat.constantes.criterios.length === 8, 'Catálogos: áreas, formularios y constantes');
+  ok(cat.usuario.area_nombre === 'Operaciones', 'El perfil trae el área del usuario');
   ok(cat.constantes.operaciones_solo_en_linea.includes('APROBAR_SOLICITUD') && !cat.constantes.operaciones_solo_en_linea.includes('GUARDAR_CUADRO'),
     `Operaciones solo en línea: ${cat.constantes.operaciones_solo_en_linea.join(', ')}`);
   r = await a.coord.req('GET', '/catalogos', undefined, { headers: { 'if-none-match': r.headers.get('etag') } });
   ok(r.status === 304, 'Catálogos con ETag sin cambios → 304');
-  const dep = cat.departamentos[0];
+  const dep = cat.areas[0];
 
   // ---------- Crear solicitud desde la cola sin conexión ----------
   const P = randomUUID();
   const I1 = randomUUID();
   const I2 = randomUUID();
   const crear = opp('CREAR_SOLICITUD', P, {
-    unidad_id: dep.unidad_id, departamento_id: dep.id, tipo_solicitud: 'COMPRA', prioridad: 'ALTA', requiere_oc: true, monto_estimado: 5000,
+    unidad_id: idRV, area_id: dep.id, tipo_solicitud: 'COMPRA', prioridad: 'ALTA', requiere_oc: true, monto_estimado: 5000,
     items: [{ uuid: I1, descripcion: 'Bomba de agua 2HP', cantidad: 2, unidad: 'pza' }, { uuid: I2, descripcion: 'Manguera', cantidad: 50, unidad: 'm' }],
   });
   r = await a.coord.push([crear]);
@@ -130,7 +133,7 @@ const opp = (tipo, procesoUuid, datos = {}, estadoEsperado) => ({
   ok(r.json.resultados[0].repetida === true && r.json.resultados[0].proceso.codigo === codigo, 'Reenviar el mismo op_id no duplica (idempotente)');
   const lista = await a.coord.req('GET', `/procesos?q=${encodeURIComponent(codigo)}`);
   ok(lista.json.procesos.filter((x) => x.uuid === P).length === 1, 'El proceso existe una sola vez');
-  r = await a.coord.push([opp('CREAR_SOLICITUD', randomUUID(), { unidad_id: dep.unidad_id, tipo_solicitud: 'COMPRA', items: [] })]);
+  r = await a.coord.push([opp('CREAR_SOLICITUD', randomUUID(), { unidad_id: idRV, tipo_solicitud: 'COMPRA', items: [] })]);
   ok(r.json.resultados[0].estado === 'RECHAZADA' && r.json.resultados[0].error.detalles.length > 0, 'Datos inválidos → RECHAZADA con detalles');
   r = await a.coord.push([opp('BORRAR_TODO', P)]);
   ok(r.json.resultados[0].error.codigo === 'TIPO_INVALIDO', 'Tipo desconocido → TIPO_INVALIDO');
@@ -281,7 +284,7 @@ const opp = (tipo, procesoUuid, datos = {}, estadoEsperado) => ({
   const edit = await admin.req(`/admin/usuarios/${a.otro.usuario.id}`);
   ok(edit.status === 200, 'Admin abre el usuario');
   await admin.post(`/admin/usuarios/${a.otro.usuario.id}`, {
-    usuario: `apiotro${sufijo}`, nombre: 'otro api', cargo: 'x', rol_id: roles['Coordinador de Área'], unidades: [idRV],
+    usuario: `apiotro${sufijo}`, nombre: 'otro api', cargo: 'x', rol_id: roles['Coordinador de Área'], area_id: areaId, unidades: [idRV],
   });
   r = await a.otro.req('GET', '/auth/yo');
   ok(r.status === 401, `Usuario desactivado en la web → la app pierde acceso (${r.json.error.codigo})`);

@@ -474,3 +474,31 @@ CREATE INDEX IF NOT EXISTS ix_prov_eventos ON proveedor_eventos (proveedor_id, f
 -- Cada cotización del cuadro comparativo apunta a un proveedor del registro
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS proveedor_id BIGINT REFERENCES proveedores(id);
 CREATE INDEX IF NOT EXISTS ix_cotizaciones_proveedor ON cotizaciones (proveedor_id);
+
+-- Encabezado congelado de cada documento terminado: copia del formulario (código, versión, título, fecha, estado)
+-- y de los datos de la unidad (logo, razón social, NIT...). Así un documento terminado no cambia aunque después
+-- se modifique el formulario o la unidad. Los documentos en curso siguen usando el encabezado vigente.
+CREATE TABLE IF NOT EXISTS proceso_encabezados (
+    proceso_id BIGINT NOT NULL REFERENCES procesos(id) ON DELETE CASCADE,
+    documento VARCHAR(30) NOT NULL,                 -- clave del formulario: SOLICITUD, CUADRO, ORDEN_COMPRA...
+    datos JSONB NOT NULL,                           -- { form: {...}, unidad: {...} }
+    congelado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (proceso_id, documento)
+);
+ALTER TABLE proveedor_evaluaciones ADD COLUMN IF NOT EXISTS encabezado JSONB;
+
+-- Roles creados por el administrador (los del sistema no se pueden eliminar)
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS personalizado BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- ===================== Áreas del personal =====================
+-- Catálogo común a las 6 unidades. Cada usuario pertenece a un área; la solicitud guarda el área solicitante.
+-- (La tabla antigua "departamentos", por unidad, queda solo como historial de procesos anteriores.)
+CREATE TABLE IF NOT EXISTS areas (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre VARCHAR(120) NOT NULL,
+    activo BOOLEAN NOT NULL DEFAULT TRUE,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS areas_nombre_uq ON areas (lower(nombre));
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS area_id INT REFERENCES areas(id);
+ALTER TABLE procesos ADD COLUMN IF NOT EXISTS area_id INT REFERENCES areas(id);

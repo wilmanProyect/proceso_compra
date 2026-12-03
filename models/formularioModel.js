@@ -101,6 +101,71 @@ async function cambiarTipo(id, activo) {
   await db.query('UPDATE tipos_documento SET activo=$1 WHERE id=$2', [activo, id]);
 }
 
+// ---- Encabezados congelados ----
+// Copia del encabezado vigente (formulario f + unidad u) que se guarda cuando un documento se termina.
+const SQL_ENCABEZADO = `jsonb_build_object(
+  'form', jsonb_build_object('codigo', f.codigo, 'version', f.version, 'revision', f.version,
+    'fecha', to_char(f.fecha, 'YYYY-MM-DD'), 'titulo', f.titulo, 'estado', f.estado),
+  'unidad', jsonb_build_object('unidad_nombre', u.nombre, 'sigla', u.sigla, 'razon_social', u.razon_social,
+    'unidad_nit', u.nit, 'unidad_direccion', u.direccion, 'unidad_telefono', u.telefono, 'logo', u.logo,
+    'codigo_revision', u.codigo_revision, 'notas_oc', u.notas_oc))`;
+
+// Congela el encabezado de un documento de un proceso. Si ya estaba congelado no lo toca.
+async function congelarDocumento(client, procesoId, clave) {
+  await client.query(
+    `INSERT INTO proceso_encabezados (proceso_id, documento, datos)
+     SELECT p.id, $2::varchar, ${SQL_ENCABEZADO}
+     FROM procesos p JOIN unidades_negocio u ON u.id = p.unidad_id
+     LEFT JOIN formularios f ON f.unidad_id = p.unidad_id AND f.clave = $2::varchar
+     WHERE p.id = $1
+     ON CONFLICT DO NOTHING`,
+    [procesoId, clave],
+  );
+}
+
+// Congela el encabezado de una evaluación de proveedor (al aprobarse). Si ya estaba congelado no lo toca.
+async function congelarEvaluacion(client, evaluacionId) {
+  await client.query(
+    `UPDATE proveedor_evaluaciones e SET encabezado = ${SQL_ENCABEZADO}
+     FROM unidades_negocio u LEFT JOIN formularios f ON f.unidad_id = u.id AND f.clave = 'EVAL_PROVEEDOR'
+     WHERE e.id = $1 AND u.id = e.unidad_id AND e.encabezado IS NULL`,
+    [evaluacionId],
+  );
+}
+
+// Congela los documentos ya terminados que todavía no tienen encabezado guardado (idempotente).
+async function congelarTerminados(client) {
+  const docs = await client.query(
+    `INSERT INTO proceso_encabezados (proceso_id, documento, datos)
+     SELECT p.id, d.doc, ${SQL_ENCABEZADO}
+     FROM procesos p
+     JOIN unidades_negocio u ON u.id = p.unidad_id
+     CROSS JOIN LATERAL (VALUES
+       (CASE WHEN p.tipo_solicitud = 'EQUIPO_TECNOLOGICO' THEN 'ACTA_TECNOLOGICO' ELSE 'SOLICITUD' END, TRUE),
+       ('CUADRO', p.estado IN ('OC_EN_PREPARACION', 'OC_POR_AUTORIZAR', 'EN_SEGUIMIENTO', 'EN_ALMACEN', 'CERRADO')
+                  AND EXISTS (SELECT 1 FROM cotizaciones c WHERE c.proceso_id = p.id)),
+       ('ORDEN_COMPRA', p.estado IN ('EN_SEGUIMIENTO', 'EN_ALMACEN', 'CERRADO') AND p.oc_numero IS NOT NULL),
+       ('RECEPCION', p.estado IN ('EN_ALMACEN', 'CERRADO') AND p.rec_fecha IS NOT NULL),
+       ('NOTA_ENTREGA', p.estado = 'CERRADO' AND p.ne_numero IS NOT NULL)
+     ) AS d(doc, terminado)
+     LEFT JOIN formularios f ON f.unidad_id = p.unidad_id AND f.clave = d.doc
+     WHERE d.terminado
+     ON CONFLICT DO NOTHING`,
+  );
+  const evals = await client.query(
+    `UPDATE proveedor_evaluaciones e SET encabezado = ${SQL_ENCABEZADO}
+     FROM unidades_negocio u LEFT JOIN formularios f ON f.unidad_id = u.id AND f.clave = 'EVAL_PROVEEDOR'
+     WHERE u.id = e.unidad_id AND e.estado = 'APROBADA' AND e.encabezado IS NULL`,
+  );
+  return { documentos: docs.rowCount, evaluaciones: evals.rowCount };
+}
+
+async function encabezadosProceso(procesoId, client = db) {
+  const { rows } = await client.query('SELECT documento, datos FROM proceso_encabezados WHERE proceso_id=$1', [procesoId]);
+  return Object.fromEntries(rows.map((r) => [r.documento, r.datos]));
+}
+
 module.exports = {
+  congelarDocumento, congelarEvaluacion, congelarTerminados, encabezadosProceso,
   porUnidad, listar, obtener, historial, guardar, tiposDocumento, agregarTipo, cambiarTipo,
 };

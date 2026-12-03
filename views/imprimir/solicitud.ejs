@@ -8,7 +8,7 @@
   <div class="seccion">DATOS GENERALES</div>
   <table>
     <tr><td class="etq">Empresa:</td><td><%= p.razon_social || p.unidad_nombre %></td></tr>
-    <tr><td class="etq">Área solicitante:</td><td><%= p.departamento_nombre %></td></tr>
+    <tr><td class="etq">Área solicitante:</td><td><%= p.area_nombre %></td></tr>
     <tr><td class="etq">Responsable de la solicitud:</td><td><%= p.solicitante_nombre %></td></tr>
     <tr><td class="etq">Área receptora:</td><td><%= p.area_receptora %></td></tr>
     <tr><td class="etq">Fecha de solicitud:</td><td><%= fmt.fecha(p.fecha_solicitud) %></td></tr>
@@ -29,7 +29,7 @@
 <% } else { %>
   <table style="margin-top:8px">
     <tr><td class="etq">SOLICITANTE:</td><td><%= p.solicitante_nombre %></td><td class="etq">FECHA DE LA SOLICITUD:</td><td><%= fmt.fecha(p.fecha_solicitud) %></td></tr>
-    <tr><td class="etq">DEPARTAMENTO:</td><td><%= p.departamento_nombre %></td><td class="etq">PRIORIDAD:</td><td><%= C.PRIORIDADES[p.prioridad] %></td></tr>
+    <tr><td class="etq">DEPARTAMENTO:</td><td><%= p.area_nombre %></td><td class="etq">PRIORIDAD:</td><td><%= C.PRIORIDADES[p.prioridad] %></td></tr>
     <tr><td class="etq">NRO. DE REQUERIMIENTO:</td><td><%= fmt.codigoRequerimiento(p) %></td><td class="etq">UNIDAD DE NEGOCIO:</td><td><%= p.unidad_nombre %></td></tr>
     <tr><td class="etq">TIPO DE SOLICITUD:</td><td colspan="3"><%= C.TIPOS_SOLICITUD[p.tipo_solicitud] %><%= p.requiere_oc ? ' · Producto crítico / activo fijo' : '' %></td></tr>
   </table>

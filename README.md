@@ -43,8 +43,8 @@ El registro es **común para las 6 unidades de negocio**.
   - Quien aprueba fija en cuántos meses se reevalúa (sugerido: 12 para críticos y 24 para no críticos).
 - **Estados del proveedor:** Nuevo (sin evaluar) · Aprobado · Aprobado con observaciones · No aprobado · Suspendido · Retirado. Gerencia y Administración pueden suspender, retirar o reactivar a un proveedor, y cambiar la fecha de su próxima reevaluación.
 - **Uso en el proceso de compra:**
-  - En el cuadro comparativo, el proveedor se elige del registro. Los No aprobados, Suspendidos y Retirados no se pueden elegir.
-  - Se permite un **proveedor ocasional / de emergencia** (4.2.6), que queda registrado como "Nuevo" y marcado.
+  - En el cuadro comparativo, la lista solo muestra proveedores **evaluados y aprobados** (Aprobado o Aprobado con observaciones). Los Nuevos (sin evaluar), No aprobados, Suspendidos y Retirados no aparecen.
+  - Un proveedor que no está en la lista solo se puede usar como **proveedor ocasional / de emergencia** (4.2.6). Queda registrado como "Nuevo" y marcado como ocasional hasta que se lo evalúe.
   - Si en la recepción un ítem queda "Rechazado" o "Aceptado con observaciones", se anota una incidencia en la ficha del proveedor.
 - **Listado de Proveedores Aprobados (RV.FCOM.02.2):** imprimible y exportable a Excel.
 - **Mis tareas** muestra:
@@ -57,6 +57,19 @@ El registro es **común para las 6 unidades de negocio**.
 Registra todos los formularios por unidad: tipo de documento, proceso/área, código, versión, título (en mayúsculas), fecha y estado (En revisión / Aprobado). Cada cambio queda en el historial con usuario, fecha y hora.
 
 El encabezado de todos los documentos impresos (título · Código · Versión · Fecha) sale de este registro. Los tipos de documento se pueden editar. Este módulo lo gestiona el Administrador.
+
+**Encabezado congelado:** cuando un documento se termina, guarda una copia de su encabezado y de los datos de la unidad (logo, razón social, NIT, dirección, teléfono, notas de la OC y código de revisión). Desde entonces siempre se imprime igual, aunque después se cambie el formulario o la unidad. Los documentos en curso usan el encabezado vigente.
+
+| Documento | Se congela al |
+|---|---|
+| Solicitud / Acta de equipo tecnológico | Enviarse |
+| Cuadro comparativo | Aprobarse |
+| Orden de compra | Autorizarse |
+| Registro de inspección y recepción | Registrarse |
+| Nota de entrega | Emitirse |
+| Evaluación de proveedor | Aprobarse |
+
+El Listado de Proveedores Aprobados es un reporte en vivo, así que usa siempre el encabezado vigente.
 
 ## Prueba de punta a punta
 
@@ -77,7 +90,7 @@ La app móvil usa la API JSON en `/api/v1` (token Bearer, sin cookies). Funciona
 
 1. **Solicitud.** El usuario elige la unidad de negocio y registra la Solicitud de Compras/Servicios. Para equipos tecnológicos se usa el Acta de Equipo Tecnológico. Si el material existe en stock, la solicitud se cierra como "atendida con stock".
 2. **Revisión presupuestaria.** Gerencia aprueba o rechaza. El motivo de rechazo es obligatorio.
-3. **Cuadro comparativo.** Responsable de Compras registra hasta 3 proveedores, precios y la calificación en los 8 criterios. El sistema **bloquea** el envío si faltan cotizaciones según el monto en Bs:
+3. **Cuadro comparativo.** Responsable de Compras registra hasta 3 proveedores, precios y la calificación en los 8 criterios (siempre visible, de 1 a 10 con medios puntos; fuera de ese rango no se acepta). El sistema **bloquea** el envío si faltan cotizaciones según el monto en Bs:
 
    | Monto | Cotizaciones requeridas |
    |---|---|
@@ -119,7 +132,9 @@ El código de revisión de documento (`RV.26.001`, `ZB.26.001`, …) es fijo y s
 | Contador | Procesos de sus unidades | Crear solicitudes y consultar (ya no tiene pasos propios) |
 | Coordinador Adm. y RRHH | Procesos de sus unidades | Emitir la nota de entrega |
 
-Los permisos de cada rol se pueden modificar en **Roles**.
+**Áreas:** cada persona pertenece a un **área** (Administración, Compras, Contabilidad, Gerencia, Operaciones, etc.). El catálogo de áreas es común a las 6 unidades y se administra en **Administración → Áreas** (permiso `admin.areas`): agregar, renombrar, desactivar o reactivar. El área es obligatoria al crear o editar un usuario, aparece en la lista de usuarios y en el menú lateral, y la solicitud se llena sola con el área de quien la crea (área solicitante, que se puede cambiar). Cada persona tiene un solo rol, y ese rol define sus permisos.
+
+Los permisos de cada rol se pueden modificar en **Roles**. Con **Nuevo rol** se agregan roles (opcionalmente copiando los permisos de otro). Los roles creados se pueden eliminar si no tienen usuarios; los del sistema no.
 
 ## Estructura
 

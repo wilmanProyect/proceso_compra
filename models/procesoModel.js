@@ -6,12 +6,12 @@ const { ErrorFlujo } = require('../utils/errores');
 const SELECT_PROCESO = `
   SELECT p.*, u.sigla, u.nombre AS unidad_nombre, u.razon_social, u.nit AS unidad_nit, u.logo, u.color,
          u.codigo_revision, u.notas_oc, u.direccion AS unidad_direccion, u.telefono AS unidad_telefono,
-         s.nombre AS solicitante_nombre, s.cargo AS solicitante_cargo, d.nombre AS departamento_nombre,
+         s.nombre AS solicitante_nombre, s.cargo AS solicitante_cargo, ar.nombre AS area_nombre,
          ex.nombre AS excepcion_usuario_nombre
   FROM procesos p
   JOIN unidades_negocio u ON u.id = p.unidad_id
   JOIN usuarios s ON s.id = p.solicitante_id
-  LEFT JOIN departamentos d ON d.id = p.departamento_id
+  LEFT JOIN areas ar ON ar.id = p.area_id
   LEFT JOIN usuarios ex ON ex.id = p.excepcion_usuario_id`;
 
 // Condición SQL de visibilidad según permisos:
@@ -70,13 +70,13 @@ async function listar(usuario, filtros = {}) {
                JOIN proceso_items it ON it.id = cp.item_id
              WHERE c.proceso_id = p.id AND c.seleccionada) AS total_adjudicado,
             u.sigla, u.nombre AS unidad_nombre, u.logo, u.color, s.nombre AS solicitante_nombre,
-            d.nombre AS departamento_nombre,
+            ar.nombre AS area_nombre,
             (SELECT it.descripcion FROM proceso_items it WHERE it.proceso_id = p.id ORDER BY it.nro LIMIT 1) AS primer_item,
             (SELECT COUNT(*)::int FROM proceso_items it WHERE it.proceso_id = p.id) AS total_items
      FROM procesos p
      JOIN unidades_negocio u ON u.id = p.unidad_id
      JOIN usuarios s ON s.id = p.solicitante_id
-     LEFT JOIN departamentos d ON d.id = p.departamento_id
+     LEFT JOIN areas ar ON ar.id = p.area_id
      WHERE ${condiciones.join(' AND ')}
      ORDER BY p.actualizado_en DESC
      LIMIT 300`,
@@ -113,6 +113,12 @@ async function contarPendientes(usuario) {
   return rows[0].n;
 }
 
+// Gestiones (años) con procesos registrados, para el filtro del listado
+async function gestiones() {
+  const { rows } = await db.query('SELECT DISTINCT gestion FROM procesos ORDER BY gestion DESC');
+  return rows.map((r) => r.gestion);
+}
+
 async function obtener(id, client = db) {
   const { rows } = await client.query(`${SELECT_PROCESO} WHERE p.id = $1`, [id]);
   return rows[0] || null;
@@ -121,7 +127,7 @@ async function obtener(id, client = db) {
 async function obtenerCompleto(id) {
   const proceso = await obtener(id);
   if (!proceso) return null;
-  const [items, cotizaciones, precios, firmas, eventos, adjuntos, formularios] = await Promise.all([
+  const [items, cotizaciones, precios, firmas, eventos, adjuntos, formularios, encabezados] = await Promise.all([
     db.query('SELECT * FROM proceso_items WHERE proceso_id=$1 ORDER BY nro', [id]),
     db.query(
       `SELECT c.*, pv.estado AS proveedor_estado, pv.ocasional AS proveedor_ocasional
@@ -144,6 +150,7 @@ async function obtenerCompleto(id) {
       [id],
     ),
     formularioModel.porUnidad(proceso.unidad_id),
+    formularioModel.encabezadosProceso(id),
   ]);
 
   proceso.items = items.rows;
@@ -161,6 +168,7 @@ async function obtenerCompleto(id) {
   proceso.eventos = eventos.rows;
   proceso.adjuntos = adjuntos.rows;
   proceso.formularios = formularios;
+  proceso.encabezados = encabezados; // encabezados congelados de los documentos terminados
   return proceso;
 }
 
@@ -273,6 +281,7 @@ async function eliminarAdjunto(id) {
 }
 
 module.exports = {
+  gestiones,
   visibilidad, puedeVer, estadosConAccion, listar, resumen, contarPendientes, obtener, obtenerCompleto, transicion, evento,
   firmar, quitarFirma, actualizar, agregarAdjuntos, obtenerAdjunto, obtenerAdjuntoPorUuid, eliminarAdjunto,
   idPorUuid, cambiosDesde, visibles,

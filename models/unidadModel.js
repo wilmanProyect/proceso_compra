@@ -15,19 +15,6 @@ async function obtener(id) {
   return rows[0] || null;
 }
 
-async function departamentos(unidadId, { soloActivos = false } = {}) {
-  const { rows } = await db.query(
-    `SELECT * FROM departamentos WHERE unidad_id=$1 ${soloActivos ? 'AND activo' : ''} ORDER BY nombre`,
-    [unidadId],
-  );
-  return rows;
-}
-
-async function departamentosActivos() {
-  const { rows } = await db.query('SELECT id, unidad_id, nombre FROM departamentos WHERE activo ORDER BY nombre');
-  return rows;
-}
-
 const CAMPOS = ['nombre', 'razon_social', 'nit', 'direccion', 'telefono', 'codigo_revision', 'lugar_entrega',
   'lugar_cobranza', 'datos_factura', 'notas_oc', 'color', 'activo'];
 
@@ -40,18 +27,6 @@ async function guardar(id, datos, logo) {
   await db.query(`UPDATE unidades_negocio SET ${sets.join(', ')} WHERE id=$${valores.length}`, valores);
 }
 
-async function agregarDepartamento(unidadId, nombre) {
-  await db.query(
-    `INSERT INTO departamentos (unidad_id, nombre) VALUES ($1,$2)
-     ON CONFLICT (unidad_id, nombre) DO UPDATE SET activo = TRUE`,
-    [unidadId, nombre],
-  );
-}
-
-async function cambiarDepartamento(unidadId, depId, activo) {
-  await db.query('UPDATE departamentos SET activo=$1 WHERE id=$2 AND unidad_id=$3', [activo, depId, unidadId]);
-}
-
 module.exports = {
-  listar, obtener, departamentos, departamentosActivos, guardar, agregarDepartamento, cambiarDepartamento,
+  listar, obtener, guardar,
 };

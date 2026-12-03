@@ -10,26 +10,29 @@
 </div>
 
 <nav class="tabs" aria-label="Vistas">
-  <a href="/procesos" class="<%= vista === 'todos' ? 'activo' : '' %>">Todos</a>
-  <a href="/procesos?vista=pendientes" class="<%= vista === 'pendientes' ? 'activo' : '' %>">Pendientes de mi acción</a>
-  <a href="/procesos?vista=mios" class="<%= vista === 'mios' ? 'activo' : '' %>">Mis solicitudes</a>
+  <% [['todos', '/procesos', 'Todos'], ['pendientes', '/procesos?vista=pendientes', 'Pendientes de mi acción'], ['mios', '/procesos?vista=mios', 'Mis solicitudes']].forEach(([k, href, txt]) => { %>
+    <a href="<%= href %>" class="<%= vista === k ? 'activo' : '' %>" <%- vista === k ? 'aria-current="page"' : '' %>><%= txt %></a>
+  <% }) %>
 </nav>
 
-<form class="filtros" method="get" action="/procesos">
+<form class="filtros" method="get" action="/procesos" role="search">
   <input type="hidden" name="vista" value="<%= vista %>">
-  <div><label for="q">Buscar</label><input type="text" id="q" name="q" value="<%= filtros.q %>" placeholder="Código, ítem o solicitante"></div>
+  <div class="buscar">
+    <label class="sr-only" for="q">Buscar</label>
+    <input type="search" id="q" name="q" value="<%= filtros.q %>" placeholder="Buscar por código, ítem o solicitante">
+    <button class="btn sec" type="submit"><%- icono('search') %> <span>Buscar</span></button>
+  </div>
   <% if (unidades.length > 1) { %>
-  <div><label for="unidad">Unidad de negocio</label>
-    <select id="unidad" name="unidad"><option value="">Todas</option>
-      <% unidades.forEach((u) => { %><option value="<%= u.id %>" <%= filtros.unidad === u.id ? 'selected' : '' %>><%= u.nombre %></option><% }) %>
-    </select></div>
+    <%- include('../partials/chips', { nombre: 'unidad', etiqueta: 'Unidad de negocio', actual: filtros.unidad, opciones: [['', 'Todas'], ...unidades.map((u) => [u.id, u.nombre])] }) %>
   <% } %>
-  <div><label for="estado">Estado</label>
-    <select id="estado" name="estado"><option value="">Todos</option>
-      <% Object.entries(C.ESTADOS).forEach(([k, e]) => { %><option value="<%= k %>" <%= filtros.estado === k ? 'selected' : '' %>><%= e.nombre %></option><% }) %>
-    </select></div>
-  <div><label for="gestion">Gestión</label><input type="number" id="gestion" name="gestion" value="<%= filtros.gestion || '' %>" min="2020" max="2100" style="width:110px"></div>
-  <div><button class="btn sec" type="submit">Filtrar</button></div>
+  <%- include('../partials/chips', { nombre: 'estado', etiqueta: 'Estado', actual: filtros.estado, opciones: [['', 'Todos'], ...Object.entries(C.ESTADOS).map(([k, e]) => [k, e.nombre])] }) %>
+  <% if (gestiones.length > 1) { %>
+    <%- include('../partials/chips', { nombre: 'gestion', etiqueta: 'Gestión', actual: filtros.gestion, opciones: [['', 'Todas'], ...gestiones.map((g) => [g, g])] }) %>
+  <% } %>
+  <div class="filtros-pie">
+    <button class="btn sec chico sin-js" type="submit">Aplicar filtros</button>
+    <% if (filtros.q || filtros.unidad || filtros.estado || filtros.gestion) { %><a class="btn sec chico" href="/procesos<%= vista !== 'todos' ? `?vista=${vista}` : '' %>"><%- icono('x') %> Quitar filtros</a><% } %>
+  </div>
 </form>
 
 <section class="card">

@@ -1,0 +1,14 @@
+<%#
+  Filtro como grupo de botones (radio). Parámetros:
+  nombre: nombre del parámetro · etiqueta: título del grupo
+  opciones: [[valor, texto], ...] (el primero suele ser ['', 'Todos']) · actual: valor elegido
+  Con JavaScript la lista se actualiza al tocar un botón; sin JavaScript se usa el botón "Aplicar".
+%>
+<fieldset class="chips-grupo">
+  <legend><%= etiqueta %></legend>
+  <div class="chips">
+    <% opciones.forEach(([valor, txt]) => { const elegido = String(actual ?? '') === String(valor ?? ''); %>
+      <label class="chip"><input type="radio" name="<%= nombre %>" value="<%= valor %>" <%= elegido ? 'checked' : '' %>><span><%= txt %></span></label>
+    <% }) %>
+  </div>
+</fieldset>

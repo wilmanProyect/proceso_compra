@@ -16,7 +16,7 @@
             <td><span class="chip-unidad"><%= p.unidad_nombre %></span></td>
             <td class="small"><%= C.TIPOS_SOLICITUD[p.tipo_solicitud] %></td>
             <td class="small"><%= p.primer_item %><% if (p.total_items > 1) { %> <span class="muted">(+<%= p.total_items - 1 %>)</span><% } %></td>
-            <td class="small"><%= p.solicitante_nombre %><div class="muted"><%= p.departamento_nombre %></div></td>
+            <td class="small"><%= p.solicitante_nombre %><div class="muted"><%= p.area_nombre %></div></td>
             <td class="small nowrap"><%= fmt.fecha(p.fecha_solicitud) %></td>
             <td class="small nowrap"><%= fmt.codigoOc(p) || '—' %></td>
             <td style="min-width:170px"><span class="badge <%= est.clase %>"><%= est.nombre || p.estado %></span><%- include('mini-pasos', { proc: p }) %></td>

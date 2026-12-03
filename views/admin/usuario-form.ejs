@@ -10,7 +10,13 @@
     <div><label for="rol_id">Rol</label>
       <select id="rol_id" name="rol_id" required><option value="">Seleccione…</option>
         <% roles.forEach((rol) => { %><option value="<%= rol.id %>" <%= String(r.rol_id) === String(rol.id) ? 'selected' : '' %>><%= rol.nombre %></option><% }) %>
-      </select></div>
+      </select>
+      <p class="ayuda">Define sus permisos (ver Roles y permisos).</p></div>
+    <div><label for="area_id">Área</label>
+      <select id="area_id" name="area_id" required><option value="">Seleccione…</option>
+        <% areas.filter((a) => a.activo || String(a.id) === String(r.area_id)).forEach((a) => { %><option value="<%= a.id %>" <%= String(r.area_id) === String(a.id) ? 'selected' : '' %>><%= a.nombre %><%= a.activo ? '' : ' (desactivada)' %></option><% }) %>
+      </select>
+      <p class="ayuda">Área a la que pertenece. Las áreas se administran en <a href="/admin/areas">Áreas</a>.</p></div>
     <div><label for="password"><%= r.id ? 'Nueva contraseña (dejar vacío para no cambiar)' : 'Contraseña' %></label>
       <input type="password" id="password" name="password" minlength="8" autocomplete="new-password" <%= r.id ? '' : 'required' %>></div>
     <div class="span-all">

@@ -106,17 +106,17 @@
               lista.unshift({ id: c.proveedor_id, razon_social: c.proveedor, estado: c.proveedor_estado, noElegible: true });
             }
           %>
-          <label for="prov-<%= k %>">Proveedor (del registro)</label>
+          <label for="prov-<%= k %>">Proveedor (evaluados y aprobados)</label>
           <select id="prov-<%= k %>" name="cot[<%= k %>][proveedor_id]" data-proveedor="<%= k %>">
             <option value="">— Elegir proveedor —</option>
             <% lista.forEach((pv) => { const est = C.ESTADOS_PROVEEDOR[pv.estado] || {}; %>
               <option value="<%= pv.id %>" <%= String(c.proveedor_id) === String(pv.id) ? 'selected' : '' %>
-                data-contacto="<%= pv.contacto || '' %>" data-telefono="<%= pv.telefono || '' %>"><%= pv.razon_social %><%= pv.nit ? ` · NIT ${pv.nit}` : '' %> — <%= est.nombre %><%= pv.noElegible ? ' (ya no se puede elegir)' : '' %></option>
+                data-contacto="<%= pv.contacto || '' %>" data-telefono="<%= pv.telefono || '' %>"><%= pv.razon_social %><%= pv.nit ? ` · NIT ${pv.nit}` : '' %> — <%= est.nombre %><%= pv.noElegible ? ((C.ESTADOS_PROVEEDOR[pv.estado] || {}).emergencia ? ' (ocasional / de emergencia)' : ' (ya no se puede elegir)') : '' %></option>
             <% }) %>
             <option value="ocasional">➕ Proveedor ocasional / de emergencia (no registrado)</option>
           </select>
           <div class="grid g2 hidden" style="margin-top:.5rem" data-ocasional="<%= k %>">
-            <div class="span-all ayuda" style="margin-top:0">Compra de emergencia (4.2.6): se registrará como "Nuevo (sin evaluar)" y quedará marcado como ocasional.</div>
+            <div class="span-all ayuda" style="margin-top:0">Solo para compras de emergencia u ocasionales (4.2.6) con un proveedor que no está en la lista. Queda registrado como "Nuevo (sin evaluar)" y marcado como ocasional hasta que se lo evalúe.</div>
             <div><label for="oc-nom-<%= k %>">Razón social</label><input type="text" id="oc-nom-<%= k %>" name="cot[<%= k %>][ocasional_nombre]"></div>
             <div><label for="oc-nit-<%= k %>">NIT</label><input type="text" id="oc-nit-<%= k %>" name="cot[<%= k %>][ocasional_nit]"></div>
           </div>
@@ -144,16 +144,16 @@
         <% }) %>
         <div class="total"><span>Total</span><span data-total="<%= k %>"><%= c.proveedor ? `${fmt.dinero(c.total)} ${simbolo}` : '—' %></span></div>
 
-        <details>
-          <summary class="small" style="cursor:pointer;font-weight:600">Calificación (0 a 10) · Puntaje: <span data-puntaje="<%= k %>"><%= c.puntaje || 0 %></span></summary>
+        <div class="calificacion">
+          <h4>Calificación (1 a 10) <span class="puntaje">Puntaje: <strong data-puntaje="<%= k %>"><%= c.puntaje || 0 %></strong></span></h4>
           <% C.CRITERIOS.forEach((crit, n) => { const v = (c.criterios || {})[n + 1]; %>
             <div class="linea">
               <span><%= crit %></span>
-              <% if (ed) { %><input type="number" min="0" max="10" step="0.5" name="cot[<%= k %>][criterio][c<%= n + 1 %>]" value="<%= v ?? '' %>" data-criterio="<%= k %>" aria-label="<%= crit %>">
+              <% if (ed) { %><input type="number" min="1" max="10" step="0.5" inputmode="decimal" name="cot[<%= k %>][criterio][c<%= n + 1 %>]" value="<%= v ?? '' %>" data-criterio="<%= k %>" aria-label="Calificación de 1 a 10: <%= crit %>" placeholder="1-10">
               <% } else { %><span class="right"><%= v ?? '—' %></span><% } %>
             </div>
           <% }) %>
-        </details>
+        </div>
 
         <% if (ed) { %>
           <label class="adjudicar"><input type="radio" name="seleccionada" value="<%= k %>" <%= c.seleccionada ? 'checked' : '' %>> Elegir este proveedor</label>

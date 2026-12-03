@@ -10,7 +10,8 @@
     5: ['nota-entrega', !!p.ne_numero],
   };
   const iconos = { mio: 'arrow-right', espera: 'hourglass', fin: 'circle-check', detenido: 'circle-x' };
-  const formCodigo = (p.formularios[pasoInfo.n === 1 ? docSolicitud : pasoInfo.documento] || {}).codigo;
+  const claveForm = pasoInfo.n === 1 ? docSolicitud : pasoInfo.documento;
+  const formCodigo = ((p.encabezados[claveForm] || {}).form || p.formularios[claveForm] || {}).codigo;
   const [rutaImp, hayImp] = impresion[pasoVer];
   const textoEstado = { hecho: 'Completado', actual: 'En curso', pendiente: 'Pendiente', no_aplica: 'No aplica', detenido: '' };
 %>

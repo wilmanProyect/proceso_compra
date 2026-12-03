@@ -99,9 +99,10 @@ const TIPOS_DOCUMENTO = ['Formulario', 'Registro', 'Procedimiento', 'Instructivo
 const ESTADOS_FORMULARIO = { EN_REVISION: 'En revisión', APROBADO: 'Aprobado' };
 
 // ===================== Proveedores (RV.PCOM.02) =====================
-// elegible: se puede elegir en el cuadro comparativo
+// elegible: aparece en la lista del cuadro comparativo (solo evaluados y aprobados)
+// emergencia: se puede usar solo como proveedor ocasional / de emergencia (4.2.6)
 const ESTADOS_PROVEEDOR = {
-  NUEVO: { nombre: 'Nuevo (sin evaluar)', clase: 'neutro', elegible: true },
+  NUEVO: { nombre: 'Nuevo (sin evaluar)', clase: 'neutro', elegible: false, emergencia: true },
   APROBADO: { nombre: 'Aprobado', clase: 'cerrado', elegible: true },
   APROBADO_OBS: { nombre: 'Aprobado con observaciones', clase: 'pendiente', elegible: true },
   NO_APROBADO: { nombre: 'No aprobado', clase: 'rechazado', elegible: false },

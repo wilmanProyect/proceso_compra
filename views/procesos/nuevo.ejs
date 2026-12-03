@@ -52,11 +52,11 @@
     </div>
     <div class="grid g3">
       <div>
-        <label for="departamento_id">Tu departamento / área *</label>
-        <select id="departamento_id" name="departamento_id" required>
-          <option value="">Elige la unidad primero</option>
-          <% departamentos.forEach((dep) => { %>
-            <option value="<%= dep.id %>" data-unidad="<%= dep.unidad_id %>" <%= String(d.departamento_id) === String(dep.id) ? 'selected' : '' %>><%= dep.nombre %></option>
+        <label for="area_id">Área solicitante *</label>
+        <select id="area_id" name="area_id" required>
+          <option value="">Elige…</option>
+          <% areas.forEach((a) => { %>
+            <option value="<%= a.id %>" <%= String(d.area_id) === String(a.id) ? 'selected' : '' %>><%= a.nombre %></option>
           <% }) %>
         </select>
       </div>

@@ -1,12 +1,15 @@
 <div class="page-head">
   <div><h1>Roles y permisos</h1><p class="muted">Defina qué puede hacer y qué procesos puede ver cada rol. El rol Administrador siempre tiene todos los permisos.</p></div>
+  <a class="btn" href="/admin/roles/nuevo"><%- icono('plus') %> Nuevo rol</a>
 </div>
 <form method="post" action="/admin/roles" class="card">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <div class="tabla-wrap">
-    <table class="tabla">
+    <table class="tabla matriz">
       <thead>
-        <tr><th>Permiso</th><% roles.forEach((r) => { %><th class="center" style="text-align:center"><%= r.nombre %><div class="muted" style="text-transform:none"><%= r.usuarios %> usuario(s)</div></th><% }) %></tr>
+        <tr><th>Permiso</th><% roles.forEach((r) => { %><th class="center" style="text-align:center"><%= r.nombre %><div class="muted" style="text-transform:none"><%= r.usuarios %> usuario(s)</div>
+          <% if (r.personalizado) { %><span class="badge neutro" style="text-transform:none">Creado</span>
+            <button type="submit" class="btn sec chico" style="margin-top:.3rem" form="eliminar-rol-<%= r.id %>" data-confirm="¿Eliminar el rol <%= r.nombre %>?"><%- icono('x') %> Eliminar</button><% } %></th><% }) %></tr>
       </thead>
       <tbody>
         <% let grupo = null; permisos.forEach((pm) => { %>
@@ -24,3 +27,6 @@
   </div>
   <div class="btn-row" style="margin-top:1rem"><button class="btn">Guardar permisos</button></div>
 </form>
+<% roles.filter((r) => r.personalizado).forEach((r) => { %>
+  <form method="post" action="/admin/roles/<%= r.id %>/eliminar" id="eliminar-rol-<%= r.id %>" hidden><input type="hidden" name="_csrf" value="<%= csrfToken %>"></form>
+<% }) %>

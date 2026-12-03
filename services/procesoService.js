@@ -1,7 +1,9 @@
 // Creación de solicitudes, independiente de HTTP (la usan la web y la API de la app móvil).
 const db = require('../config/db');
 const procesoModel = require('../models/procesoModel');
+const formularioModel = require('../models/formularioModel');
 const unidadModel = require('../models/unidadModel');
+const areaModel = require('../models/areaModel');
 const correlativo = require('../utils/correlativo');
 const C = require('../utils/constantes');
 const fmt = require('../utils/formato');
@@ -34,23 +36,23 @@ function normalizarItems(valor) {
   })).filter((it) => it.descripcion || it.cantidad);
 }
 
-// datos: unidad_id, departamento_id, tipo_solicitud, prioridad, requiere_oc, existe_stock, monto_estimado, motivo,
+// datos: unidad_id, area_id (o departamento_id, nombre antiguo), tipo_solicitud, prioridad, requiere_oc, existe_stock, monto_estimado, motivo,
 //        area_receptora, comentarios, items[] y, opcionalmente, uuid (del proceso y de cada ítem) generado por la app.
 // Si los datos no son válidos lanza ErrorValidacion con error.items (ítems normalizados, para rehacer el formulario).
 async function crearSolicitud(usuario, d, ctx = {}) {
   const unidades = await unidadesPermitidas(usuario);
   const unidadId = Number(d.unidad_id);
   const unidad = unidades.find((u) => u.id === unidadId);
-  const departamentos = unidad ? await unidadModel.departamentos(unidad.id, { soloActivos: true }) : [];
-  const departamentoId = Number(d.departamento_id) || null;
+  const areaId = Number(d.area_id ?? d.departamento_id) || null;
+  const area = areaId ? await areaModel.obtener(areaId) : null;
   const tipo = opcion(d.tipo_solicitud, C.TIPOS_SOLICITUD);
   const items = normalizarItems(d.items);
 
   const errores = [];
   if (!unidad) errores.push('Seleccione la unidad de negocio.');
   if (!tipo) errores.push('Seleccione el tipo de solicitud.');
-  if (departamentoId && !departamentos.some((x) => x.id === departamentoId)) errores.push('El departamento no pertenece a la unidad seleccionada.');
-  if (!departamentoId) errores.push('Seleccione el departamento.');
+  if (!areaId) errores.push('Seleccione el área solicitante.');
+  else if (!area || !area.activo) errores.push('El área solicitante no existe o está desactivada.');
   if (!items.length) errores.push('Agregue al menos un ítem.');
   items.forEach((it, i) => {
     if (!it.descripcion) errores.push(`Ítem ${i + 1}: la descripción es obligatoria.`);
@@ -70,11 +72,11 @@ async function crearSolicitud(usuario, d, ctx = {}) {
     const nro = await correlativo.siguiente(client, unidad.id, 'REQUERIMIENTO', gestion);
     const { rows } = await client.query(
       `INSERT INTO procesos (unidad_id, gestion, nro_requerimiento, estado, tipo_solicitud, solicitante_id,
-         departamento_id, fecha_solicitud, prioridad, requiere_oc, existe_stock, monto_estimado, motivo,
+         area_id, fecha_solicitud, prioridad, requiere_oc, existe_stock, monto_estimado, motivo,
          area_receptora, comentarios, uuid)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, COALESCE($16::uuid, gen_random_uuid())) RETURNING id`,
       [unidad.id, gestion, nro, estado, tipo, usuario.id,
-        departamentoId, fmt.hoy(), opcion(d.prioridad, C.PRIORIDADES, 'MEDIA'),
+        areaId, fmt.hoy(), opcion(d.prioridad, C.PRIORIDADES, 'MEDIA'),
         tipo !== 'SERVICIO' && bool(d.requiere_oc), existeStock, numero(d.monto_estimado),
         texto(d.motivo, 4000), texto(d.area_receptora, 150), texto(d.comentarios, 4000), uuid(d.uuid)],
     );
@@ -90,6 +92,7 @@ async function crearSolicitud(usuario, d, ctx = {}) {
     }
     const documento = tipo === 'EQUIPO_TECNOLOGICO' ? 'ACTA_TECNOLOGICO' : 'SOLICITUD';
     await procesoModel.firmar(client, procesoId, documento, 'SOLICITADO', usuario, ctx);
+    await formularioModel.congelarDocumento(client, procesoId, documento);
     await procesoModel.evento(client, procesoId, usuario.id, 'Solicitud creada', '', estado, ctx);
     if (existeStock) {
       await procesoModel.evento(client, procesoId, usuario.id, 'Existe en stock',

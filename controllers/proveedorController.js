@@ -231,7 +231,10 @@ async function cabecera(unidadId, clave) {
 const imprimirEvaluacion = manejar(async (req, res, next) => {
   const ev = await proveedorModel.obtenerEvaluacion(req.params.id);
   if (!ev) return next();
-  const cab = await cabecera(ev.unidad_id, 'EVAL_PROVEEDOR');
+  // Evaluación aprobada: usa el encabezado congelado al aprobarla
+  const cab = ev.encabezado
+    ? { cabUnidad: ev.encabezado.unidad, form: ev.encabezado.form, tituloDoc: C.FORMULARIOS.EVAL_PROVEEDOR }
+    : await cabecera(ev.unidad_id, 'EVAL_PROVEEDOR');
   return res.render('imprimir/evaluacion-proveedor', {
     layout: 'layouts/imprimir',
     title: `Evaluación de proveedor · ${ev.razon_social}`,

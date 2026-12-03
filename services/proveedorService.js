@@ -2,6 +2,7 @@
 // Lo usan la web (controllers/proveedorController.js) y el flujo de compras (cuadro comparativo y recepción).
 const db = require('../config/db');
 const proveedorModel = require('../models/proveedorModel');
+const formularioModel = require('../models/formularioModel');
 const procesoService = require('./procesoService');
 const C = require('../utils/constantes');
 const fmt = require('../utils/formato');
@@ -271,6 +272,7 @@ async function aprobarEvaluacion(usuario, evalId, d) {
       [meses, proxima, destino, usuario.id, usuario.nombre, usuario.cargo || usuario.rol_nombre, texto(d.comentario, 2000), evalId],
     );
     if (!rowCount) throw new ErrorNoDisponible('La evaluación cambió de estado mientras la aprobaba.');
+    await formularioModel.congelarEvaluacion(c, evalId);
     await proveedorModel.actualizar(c, ev.proveedor_id, {
       estado: destino, fecha_evaluacion: ev.fecha_evaluacion, promedio: ev.promedio, proxima_reevaluacion: proxima,
     });
@@ -304,18 +306,33 @@ async function resolverParaCuadro(usuario, cot, procesoId) {
   if (id) {
     const prov = await proveedorModel.obtener(id);
     if (!prov) throw new ErrorValidacion(['El proveedor elegido no existe en el registro.']);
-    if (!ESTADOS_ELEGIBLES.includes(prov.estado)) {
-      throw new ErrorValidacion([`${prov.razon_social} está "${C.ESTADOS_PROVEEDOR[prov.estado].nombre}" y no se puede elegir.`]);
+    if (ESTADOS_ELEGIBLES.includes(prov.estado)) return prov;
+    // Un proveedor sin evaluar que ya está en este cuadro como ocasional / de emergencia se puede seguir usando
+    if (C.ESTADOS_PROVEEDOR[prov.estado].emergencia && procesoId) {
+      const { rows } = await db.query('SELECT 1 FROM cotizaciones WHERE proceso_id=$1 AND proveedor_id=$2', [procesoId, prov.id]);
+      if (rows.length) return prov;
     }
-    return prov;
+    if (C.ESTADOS_PROVEEDOR[prov.estado].emergencia) {
+      throw new ErrorValidacion([`${prov.razon_social} todavía no fue evaluado y aprobado. Solo se puede usar como "Proveedor ocasional / de emergencia".`]);
+    }
+    throw new ErrorValidacion([`${prov.razon_social} está "${C.ESTADOS_PROVEEDOR[prov.estado].nombre}" y no se puede elegir.`]);
   }
   const nombre = texto(cot.ocasional_nombre || cot.proveedor, 200);
   if (!nombre) return null;
   const nit = texto(cot.ocasional_nit || cot.nit, 40);
   const existente = (nit && await proveedorModel.porNit(nit)) || await proveedorModel.porNombre(nombre);
   if (existente) {
-    if (!ESTADOS_ELEGIBLES.includes(existente.estado)) {
+    if (ESTADOS_ELEGIBLES.includes(existente.estado)) return existente;
+    if (!C.ESTADOS_PROVEEDOR[existente.estado].emergencia) {
       throw new ErrorValidacion([`${existente.razon_social} está "${C.ESTADOS_PROVEEDOR[existente.estado].nombre}" y no se puede elegir.`]);
+    }
+    // Registrado pero sin evaluar: se usa como ocasional / de emergencia y queda marcado
+    if (!existente.ocasional) {
+      await db.transaccion(async (c) => {
+        await proveedorModel.actualizar(c, existente.id, { ocasional: true });
+        await proveedorModel.evento(c, existente.id, usuario.id, 'Usado como proveedor ocasional / de emergencia (sin evaluar)',
+          procesoId ? `En el cuadro comparativo del proceso #${procesoId}` : '');
+      });
     }
     return existente;
   }

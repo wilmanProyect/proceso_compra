@@ -18,6 +18,84 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cambiar(false); });
   }
 
+  // ---------- Ver / ocultar contraseña (ícono de ojo) ----------
+  const iconoSvg = (n) => `<svg class="ico" aria-hidden="true" focusable="false"><use href="/img/iconos.svg#i-${n}"></use></svg>`;
+  $$('input[type="password"]').forEach((campo) => {
+    const caja = document.createElement('div');
+    caja.className = 'campo-clave';
+    campo.parentNode.insertBefore(caja, campo);
+    caja.appendChild(campo);
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'ver-clave';
+    const pintar = (visible) => {
+      boton.innerHTML = iconoSvg(visible ? 'eye-off' : 'eye');
+      boton.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      boton.setAttribute('aria-pressed', String(visible));
+      boton.title = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+    };
+    pintar(false);
+    boton.addEventListener('click', () => {
+      const visible = campo.type === 'password';
+      campo.type = visible ? 'text' : 'password';
+      pintar(visible);
+      campo.focus();
+    });
+    caja.appendChild(boton);
+    // Al enviar vuelve a ocultarse, para que el navegador no la guarde como texto
+    if (campo.form) campo.form.addEventListener('submit', () => { campo.type = 'password'; pintar(false); });
+  });
+
+  // ---------- Filtros con botones: se aplican al tocarlos ----------
+  $$('form.filtros').forEach((form) => {
+    form.addEventListener('change', (e) => {
+      if (!e.target.matches('input[type="radio"]')) return;
+      if (form.requestSubmit) form.requestSubmit(); else form.submit();
+    });
+  });
+  // El botón elegido queda a la vista en las filas que se deslizan (celular)
+  $$('.chips').forEach((fila) => {
+    const elegido = $('input:checked', fila);
+    if (elegido && fila.scrollWidth > fila.clientWidth) {
+      fila.scrollLeft = Math.max(0, elegido.closest('.chip').offsetLeft - fila.offsetLeft - 16);
+    }
+  });
+
+  // ---------- Tablas de listado: en celular cada fila se ve como tarjeta ----------
+  $$('table.tabla').forEach((tabla) => {
+    if (tabla.closest('[data-sin-tarjetas]') || $('tbody input, tbody select, tbody textarea', tabla)) return;
+    const cabeceras = $$('thead th', tabla).map((th) => th.textContent.trim());
+    if (!cabeceras.length) return;
+    $$('tbody tr, tfoot tr', tabla).forEach((tr) => {
+      let col = 0;
+      Array.from(tr.cells).forEach((td) => {
+        if (!td.hasAttribute('data-label')) td.setAttribute('data-label', td.colSpan > 1 ? '' : (cabeceras[col] || ''));
+        col += td.colSpan || 1;
+      });
+    });
+    tabla.classList.add('apilable');
+  });
+
+  // ---------- Calificación del cuadro: de 1 a 10 (medios puntos) ----------
+  $$('input[data-criterio]').forEach((inp) => {
+    const validar = () => {
+      const v = inp.value === '' ? null : Number(inp.value);
+      let msg = '';
+      if (v !== null && (Number.isNaN(v) || v < 1 || v > 10)) msg = 'La calificación debe ser de 1 a 10.';
+      else if (v !== null && !Number.isInteger(v * 2)) msg = 'Use números enteros o medios puntos (ej. 8,5).';
+      inp.setCustomValidity(msg);
+      inp.setAttribute('aria-invalid', msg ? 'true' : 'false');
+      inp.title = msg;
+    };
+    inp.addEventListener('input', () => {
+      // Más de 10 no se permite: se corrige al máximo apenas se escribe
+      if (inp.value !== '' && Number(inp.value) > 10) inp.value = '10';
+      validar();
+    });
+    inp.addEventListener('blur', () => { validar(); if (!inp.checkValidity()) inp.reportValidity(); });
+    validar();
+  });
+
   // ---------- Filas de tabla clicables ----------
   $$('tr.fila-link').forEach((tr) => {
     tr.addEventListener('click', (e) => {
@@ -80,7 +158,7 @@
   if (form) {
     const lista = $('#lista-items');
     const plantilla = $('#plantilla-item');
-    const dep = $('#departamento_id');
+    const area = $('#area_id');
     const secciones = $$('.paso-asistente', form);
     const nav = $$('#asistente-nav li');
     let indice = lista.children.length;
@@ -93,19 +171,6 @@
       $$('.solo-tecnologico', form).forEach((el) => el.classList.toggle('hidden', !tec));
       $$('.no-tecnologico', form).forEach((el) => el.classList.toggle('hidden', tec));
       $('#campo-requiere-oc').classList.toggle('hidden', tipo() === 'SERVICIO');
-    };
-    const filtrarDepartamentos = () => {
-      const sel = $('input[name="unidad_id"]:checked', form);
-      const unidad = sel ? sel.value : null;
-      let valido = false;
-      $$('option[data-unidad]', dep).forEach((o) => {
-        const mostrar = o.dataset.unidad === unidad;
-        o.hidden = !mostrar;
-        o.disabled = !mostrar;
-        if (mostrar && o.selected) valido = true;
-      });
-      if (!valido) dep.value = '';
-      dep.options[0].textContent = unidad ? 'Elige…' : 'Elige la unidad primero';
     };
     const avisoStock = () => $('#aviso-stock').classList.toggle('hidden', !$('#existe_stock').checked);
     const ayudaCotizaciones = () => {
@@ -121,7 +186,7 @@
       if (paso === 1 && !$('input[name="unidad_id"]:checked', form)) e.push([$('input[name="unidad_id"]', form), 'Elige la unidad de negocio.']);
       if (paso === 2) {
         if (!tipo()) e.push([$('input[name="tipo_solicitud"]', form), 'Elige qué necesitas: compra, servicio o equipo tecnológico.']);
-        if (!dep.value) e.push([dep, 'Elige tu departamento.']);
+        if (!area.value) e.push([area, 'Elige el área solicitante.']);
         if (tipo() === 'EQUIPO_TECNOLOGICO' && !$('#motivo').value.trim()) e.push([$('#motivo'), 'Explica por qué se necesita el equipo.']);
       }
       if (paso === 3) {
@@ -157,7 +222,7 @@
       const filas = [
         ['Unidad', u && u.dataset.nombre],
         ['Tipo', t && t.dataset.nombre],
-        ['Departamento', dep.selectedOptions[0] && dep.value ? dep.selectedOptions[0].textContent : ''],
+        ['Área', area.selectedOptions[0] && area.value ? area.selectedOptions[0].textContent : ''],
         ['Urgencia', $('#prioridad').selectedOptions[0].textContent],
         ['Monto estimado', $('#monto_estimado').value ? `Bs ${dinero($('#monto_estimado').value)}` : 'No indicado'],
         ['Orden de compra', tipo() !== 'SERVICIO' && $('input[name="requiere_oc"]').checked ? 'Sí' : 'No'],
@@ -215,7 +280,6 @@
 
     // Avance automático al elegir unidad
     $$('input[name="unidad_id"]', form).forEach((r) => r.addEventListener('change', () => {
-      filtrarDepartamentos();
       if (paso === 1) irA(2);
     }));
     $$('input[name="tipo_solicitud"]', form).forEach((r) => r.addEventListener('change', aplicarTipo));
@@ -233,7 +297,7 @@
     $('#existe_stock').addEventListener('change', avisoStock);
     $('#monto_estimado').addEventListener('input', ayudaCotizaciones);
 
-    aplicarTipo(); filtrarDepartamentos(); avisoStock(); renumerar(); ayudaCotizaciones();
+    aplicarTipo(); avisoStock(); renumerar(); ayudaCotizaciones();
     irA(1);
   }
 

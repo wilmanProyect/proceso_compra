@@ -4,6 +4,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const C = require('../utils/constantes');
+const formularioModel = require('../models/formularioModel');
 
 const PERMISOS = [
   ['procesos.crear', 'Crear solicitudes de compra/servicio', 'Procesos', 1],
@@ -19,9 +20,10 @@ const PERMISOS = [
   ['recepcion.registrar', 'Registrar inspección y recepción', 'Fase 2', 20],
   ['entrega.registrar', 'Emitir la nota de entrega (cierra el proceso)', 'Fase 2', 24],
   ['admin.usuarios', 'Administrar usuarios', 'Administración', 30],
-  ['admin.unidades', 'Administrar unidades de negocio y departamentos', 'Administración', 31],
+  ['admin.unidades', 'Administrar unidades de negocio', 'Administración', 31],
   ['admin.roles', 'Administrar roles y permisos', 'Administración', 32],
   ['admin.formularios', 'Administrar formularios electrónicos (códigos, versiones y encabezados)', 'Administración', 33],
+  ['admin.areas', 'Administrar las áreas del personal', 'Administración', 34],
   ['proveedores.ver', 'Ver proveedores y el Listado de Proveedores Aprobados', 'Proveedores', 40],
   ['proveedores.gestionar', 'Registrar y evaluar proveedores, incidencias y documentos', 'Proveedores', 41],
   ['proveedores.aprobar', 'Aprobar evaluaciones, fijar la reevaluación y cambiar el estado de proveedores', 'Proveedores', 42],
@@ -54,7 +56,27 @@ const UNIDADES = [
   ['LS360', 'LaSierra360', 'LaSierra360', 'LOGO_LASIERRA360.png', 'LS360.26.001', '#25456b'],
 ];
 
-const DEPARTAMENTOS = ['Administración', 'Operaciones', 'Comercial', 'Mantenimiento', 'Tecnología'];
+// Áreas iniciales del personal (catálogo común a todas las unidades; se editan en Administración → Áreas)
+const AREAS = [
+  'Administración', 'Comercial', 'Compras', 'Contabilidad', 'Gerencia', 'Mantenimiento', 'Operaciones', 'Recursos Humanos', 'Tecnología',
+];
+
+// Carga las áreas la primera vez (más los nombres de los antiguos departamentos por unidad) y pasa las
+// solicitudes anteriores, que guardaban el departamento de la unidad, al área del mismo nombre.
+async function migrarAreas(client) {
+  const { rows: [{ total }] } = await client.query('SELECT COUNT(*)::int AS total FROM areas');
+  if (!total) {
+    const { rows } = await client.query('SELECT DISTINCT nombre FROM departamentos ORDER BY nombre');
+    for (const nombre of [...AREAS, ...rows.map((r) => r.nombre)]) {
+      await client.query('INSERT INTO areas (nombre) VALUES ($1) ON CONFLICT DO NOTHING', [nombre]);
+    }
+  }
+  await client.query(
+    `UPDATE procesos p SET area_id = a.id
+     FROM departamentos d JOIN areas a ON lower(a.nombre) = lower(d.nombre)
+     WHERE d.id = p.departamento_id AND p.area_id IS NULL`,
+  );
+}
 
 function notasOc(razon) {
   return [
@@ -189,14 +211,13 @@ async function migrar() {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (sigla) DO NOTHING RETURNING id`,
         [sigla, nombre, razon, logo, revision, color, notasOc(razon), razon],
       );
-      if (!rows.length) continue;
-      const unidadId = rows[0].id;
-      for (const dep of DEPARTAMENTOS) {
-        await client.query('INSERT INTO departamentos (unidad_id, nombre) VALUES ($1,$2)', [unidadId, dep]);
-      }
     }
 
+    await migrarAreas(client);
+
     await migrarFormularios(client);
+    // Documentos ya terminados: guardan el encabezado vigente para que no cambie con futuras modificaciones
+    await formularioModel.congelarTerminados(client);
 
     const { rows: usuarios } = await client.query('SELECT 1 FROM usuarios LIMIT 1');
     if (!usuarios.length) {
@@ -204,8 +225,10 @@ async function migrar() {
       const password = process.env.ADMIN_PASSWORD || 'admin123';
       const hash = await bcrypt.hash(password, 10);
       const { rows } = await client.query(
-        `INSERT INTO usuarios (usuario, nombre, cargo, password_hash, rol_id)
-         SELECT $1, 'Administrador del sistema', 'Administrador', $2, id FROM roles WHERE codigo = 'ADMIN'
+        `INSERT INTO usuarios (usuario, nombre, cargo, password_hash, rol_id, area_id)
+         SELECT $1, 'Administrador del sistema', 'Administrador', $2, id,
+                (SELECT id FROM areas WHERE nombre = 'Tecnología')
+         FROM roles WHERE codigo = 'ADMIN'
          RETURNING id`,
         [usuario, hash],
       );

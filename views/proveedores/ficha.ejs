@@ -18,10 +18,10 @@
   <% if (puede('proveedores.gestionar')) { %><a class="btn sec" href="/proveedores/<%= pv.id %>/editar"><%- icono('pencil') %> Editar datos</a><% } %>
 </section>
 
-<% if (!est.elegible) { %>
+<% if (est.emergencia) { %>
+  <div class="alert aviso">Proveedor sin evaluar: <strong>no aparece en la lista del cuadro comparativo</strong> hasta que su evaluación (RV.FCOM.02.1) sea aprobada. Mientras tanto solo se puede usar como proveedor ocasional / de emergencia.</div>
+<% } else if (!est.elegible) { %>
   <div class="alert error">Este proveedor está <strong><%= est.nombre.toLowerCase() %></strong>: no se puede elegir en nuevos cuadros comparativos.</div>
-<% } else if (pv.estado === 'NUEVO') { %>
-  <div class="alert info">Proveedor sin evaluar. Se puede usar en compras; la evaluación formal (RV.FCOM.02.1) se aplica cuando haya evidencia de su desempeño (4.2.2).</div>
 <% } %>
 
 <% if (puede('proveedores.gestionar')) { %>
