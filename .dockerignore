@@ -5,3 +5,7 @@ npm-debug.log
 uploads
 public/img/logos
 respaldo*.sql
+docker-compose.override.yml
+deploy
+docs
+tests

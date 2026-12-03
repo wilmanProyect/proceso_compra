@@ -6,3 +6,6 @@ public/img/logos/
 
 # Respaldos de la base (contienen datos)
 respaldo*.sql
+
+# Solo desarrollo local
+docker-compose.override.yml

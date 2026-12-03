@@ -1,27 +1,48 @@
+# Nombre fijo del proyecto: los volúmenes quedan como proceso_compra_* sin importar la carpeta
+name: proceso_compra
+
+x-logs: &logs
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   app:
     build: .
     container_name: proceso_compra_app
     restart: unless-stopped
+    <<: *logs
     environment:
       NODE_ENV: production
       PORT: 3000
       TZ: America/La_Paz
+      TZ_APP: America/La_Paz
       DB_HOST: db
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-proceso_compra}
       DB_USER: ${DB_USER:-proceso_compra}
-      DB_PASSWORD: ${DB_PASSWORD:-cambia_esta_contrasena}
-      SESSION_SECRET: ${SESSION_SECRET:-}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD en .env}
+      SESSION_SECRET: ${SESSION_SECRET:?Defina SESSION_SECRET en .env}
       JWT_SECRET: ${JWT_SECRET:-}
       ADMIN_USER: ${ADMIN_USER:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Defina ADMIN_PASSWORD en .env}
+      # true solo cuando se entra por HTTPS (Nginx + Certbot)
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       UPLOADS_DIR: /app/uploads
+    # Solo localhost: el acceso público es por Nginx
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "127.0.0.1:${APP_PORT:-3019}:3000"
     volumes:
       - uploads_data:/app/uploads
       - logos_data:/app/public/img/logos
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/login || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on:
       db:
         condition: service_healthy
@@ -30,14 +51,14 @@ services:
     image: postgres:16-alpine
     container_name: proceso_compra_db
     restart: unless-stopped
+    <<: *logs
     environment:
       POSTGRES_DB: ${DB_NAME:-proceso_compra}
       POSTGRES_USER: ${DB_USER:-proceso_compra}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-cambia_esta_contrasena}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD en .env}
       TZ: America/La_Paz
-    # Solo accesible desde este equipo (pgAdmin/DBeaver local). La app móvil nunca se conecta a la BD.
-    ports:
-      - "127.0.0.1:5432:5432"
+    # Sin puertos publicados: solo la app la ve por la red interna de Docker.
+    # En desarrollo local, docker-compose.override.yml la publica en 127.0.0.1:5432.
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
