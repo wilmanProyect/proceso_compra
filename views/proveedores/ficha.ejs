@@ -117,7 +117,7 @@
   <ul class="historial">
     <% pv.incidencias.forEach((i) => { %>
       <li>
-        <div><span class="badge <%= i.tipo === 'RECHAZADO' ? 'rechazado' : i.tipo === 'OBSERVACIONES' ? 'pendiente' : 'neutro' %>"><%= { RECHAZADO: 'Rechazado en recepción', OBSERVACIONES: 'Aceptado con observaciones', MANUAL: 'Registro manual' }[i.tipo] || i.tipo %></span>
+        <div><span class="badge <%= ['RECHAZADO', 'NO_ENTREGADO'].includes(i.tipo) ? 'rechazado' : i.tipo === 'OBSERVACIONES' ? 'pendiente' : 'neutro' %>"><%= { RECHAZADO: 'Rechazado en recepción', OBSERVACIONES: 'Aceptado con observaciones', NO_ENTREGADO: 'No entregó lo pedido', MANUAL: 'Registro manual' }[i.tipo] || i.tipo %></span>
           <% if (i.proceso_id) { %><a href="/procesos/<%= i.proceso_id %>?paso=4" class="small"><%= i.sigla %>-REQ-<%= i.nro_requerimiento %></a><% } %></div>
         <div class="coment"><%= i.descripcion %></div>
         <div class="cuando"><%= i.usuario_nombre || 'Sistema' %> · <%= fmt.fechaHora(i.fecha) %><%= pv.fecha_evaluacion && fmt.fechaInput(i.fecha) <= pv.fecha_evaluacion ? ' · considerada en la última evaluación' : '' %></div>

@@ -7,12 +7,17 @@ const SELECT_PROCESO = `
   SELECT p.*, u.sigla, u.nombre AS unidad_nombre, u.razon_social, u.nit AS unidad_nit, u.logo, u.color,
          u.codigo_revision, u.notas_oc, u.direccion AS unidad_direccion, u.telefono AS unidad_telefono,
          s.nombre AS solicitante_nombre, s.cargo AS solicitante_cargo, ar.nombre AS area_nombre,
-         ex.nombre AS excepcion_usuario_nombre
+         ex.nombre AS excepcion_usuario_nombre, po.nro_requerimiento AS origen_nro, po.estado AS origen_estado
   FROM procesos p
   JOIN unidades_negocio u ON u.id = p.unidad_id
   JOIN usuarios s ON s.id = p.solicitante_id
   LEFT JOIN areas ar ON ar.id = p.area_id
-  LEFT JOIN usuarios ex ON ex.id = p.excepcion_usuario_id`;
+  LEFT JOIN usuarios ex ON ex.id = p.excepcion_usuario_id
+  LEFT JOIN procesos po ON po.id = p.proceso_origen_id`;
+
+// Ítems que el proveedor no entregará y que todavía no pasaron a una solicitud de faltantes vigente
+const SQL_FALTANTES_PENDIENTES = `(EXISTS (SELECT 1 FROM proceso_items fi WHERE fi.proceso_id = p.id AND fi.faltante = 'NO_ENTREGA' AND fi.cantidad > fi.recibido)
+   AND NOT EXISTS (SELECT 1 FROM procesos fd WHERE fd.proceso_origen_id = p.id AND fd.estado NOT IN ('ANULADO', 'RECHAZADO')))`;
 
 // Condición SQL de visibilidad según permisos:
 //  - ver_todos: todos los procesos de todas las unidades (Gerencia)
@@ -42,16 +47,26 @@ function estadosConAccion(usuario) {
     .map(([codigo]) => codigo);
 }
 
+// Procesos en los que el usuario tiene algo que hacer: por permiso y estado, más las tareas que no dependen
+// solo del permiso (confirmar faltantes: el solicitante; generar la solicitud de faltantes: Compras)
+function condPendientes(usuario, params) {
+  params.push(estadosConAccion(usuario));
+  const partes = [`p.estado = ANY($${params.length})`];
+  params.push(usuario.id);
+  partes.push(`(p.estado = 'FALTANTES_POR_CONFIRMAR' AND p.solicitante_id = $${params.length})`);
+  if (usuario.permisos.includes('recepcion.registrar')) {
+    partes.push(`(p.estado IN ('EN_ALMACEN', 'CERRADO') AND ${SQL_FALTANTES_PENDIENTES})`);
+  }
+  return `(${partes.join(' OR ')})`;
+}
+
 async function listar(usuario, filtros = {}) {
   const params = [];
   const condiciones = [visibilidad(usuario, params)];
   if (filtros.unidad) { params.push(filtros.unidad); condiciones.push(`p.unidad_id = $${params.length}`); }
   if (filtros.estado) { params.push(filtros.estado); condiciones.push(`p.estado = $${params.length}`); }
   if (filtros.gestion) { params.push(filtros.gestion); condiciones.push(`p.gestion = $${params.length}`); }
-  if (filtros.pendientes) {
-    params.push(estadosConAccion(usuario));
-    condiciones.push(`p.estado = ANY($${params.length})`);
-  }
+  if (filtros.pendientes) condiciones.push(condPendientes(usuario, params));
   if (filtros.mios) { params.push(usuario.id); condiciones.push(`p.solicitante_id = $${params.length}`); }
   if (filtros.q) {
     params.push(`%${filtros.q}%`);
@@ -72,7 +87,8 @@ async function listar(usuario, filtros = {}) {
             u.sigla, u.nombre AS unidad_nombre, u.logo, u.color, s.nombre AS solicitante_nombre,
             ar.nombre AS area_nombre,
             (SELECT it.descripcion FROM proceso_items it WHERE it.proceso_id = p.id ORDER BY it.nro LIMIT 1) AS primer_item,
-            (SELECT COUNT(*)::int FROM proceso_items it WHERE it.proceso_id = p.id) AS total_items
+            (SELECT COUNT(*)::int FROM proceso_items it WHERE it.proceso_id = p.id) AS total_items,
+            p.proceso_origen_id, ${SQL_FALTANTES_PENDIENTES} AS faltantes_pendientes
      FROM procesos p
      JOIN unidades_negocio u ON u.id = p.unidad_id
      JOIN usuarios s ON s.id = p.solicitante_id
@@ -88,10 +104,10 @@ async function listar(usuario, filtros = {}) {
 async function resumen(usuario) {
   const params = [];
   const cond = visibilidad(usuario, params);
-  params.push(estadosConAccion(usuario));
+  const pend = condPendientes(usuario, params);
   const { rows } = await db.query(
     `SELECT
-       COUNT(*) FILTER (WHERE p.estado = ANY($${params.length}))::int AS pendientes,
+       COUNT(*) FILTER (WHERE ${pend})::int AS pendientes,
        COUNT(*) FILTER (WHERE p.estado NOT IN ('CERRADO','CERRADO_STOCK','RECHAZADO','ANULADO'))::int AS en_curso,
        COUNT(*) FILTER (WHERE p.estado IN ('CERRADO','CERRADO_STOCK'))::int AS cerrados,
        COUNT(*)::int AS total
@@ -105,9 +121,9 @@ async function resumen(usuario) {
 async function contarPendientes(usuario) {
   const params = [];
   const cond = visibilidad(usuario, params);
-  params.push(estadosConAccion(usuario));
+  const pend = condPendientes(usuario, params);
   const { rows } = await db.query(
-    `SELECT COUNT(*)::int AS n FROM procesos p WHERE ${cond} AND p.estado = ANY($${params.length})`,
+    `SELECT COUNT(*)::int AS n FROM procesos p WHERE ${cond} AND ${pend}`,
     params,
   );
   return rows[0].n;
@@ -127,7 +143,7 @@ async function obtener(id, client = db) {
 async function obtenerCompleto(id) {
   const proceso = await obtener(id);
   if (!proceso) return null;
-  const [items, cotizaciones, precios, firmas, eventos, adjuntos, formularios, encabezados] = await Promise.all([
+  const [items, cotizaciones, precios, firmas, eventos, adjuntos, formularios, encabezados, recepciones, derivados] = await Promise.all([
     db.query('SELECT * FROM proceso_items WHERE proceso_id=$1 ORDER BY nro', [id]),
     db.query(
       `SELECT c.*, pv.estado AS proveedor_estado, pv.ocasional AS proveedor_ocasional
@@ -151,6 +167,8 @@ async function obtenerCompleto(id) {
     ),
     formularioModel.porUnidad(proceso.unidad_id),
     formularioModel.encabezadosProceso(id),
+    db.query('SELECT * FROM recepciones WHERE proceso_id=$1 ORDER BY nro', [id]),
+    db.query('SELECT id, nro_requerimiento, estado FROM procesos WHERE proceso_origen_id=$1 ORDER BY id', [id]),
   ]);
 
   proceso.items = items.rows;
@@ -169,6 +187,19 @@ async function obtenerCompleto(id) {
   proceso.adjuntos = adjuntos.rows;
   proceso.formularios = formularios;
   proceso.encabezados = encabezados; // encabezados congelados de los documentos terminados
+  proceso.recepciones = recepciones.rows; // una por entrega del proveedor
+  proceso.derivados = derivados.rows.map((d) => ({ ...d, sigla: proceso.sigla })); // solicitudes de faltantes
+  proceso.items.forEach((it) => {
+    it.saldo = Math.max(0, Number(it.cantidad) - Number(it.recibido));
+    // Códigos/series y modelos de todas las entregas (para la nota de entrega)
+    const de = (campo) => [...new Set(proceso.recepciones
+      .flatMap((r) => r.items.filter((x) => String(x.item_id) === String(it.id) && x[campo]).map((x) => x[campo])))].join(', ');
+    it.series = de('codigo_serie');
+    it.modelos = de('modelo');
+  });
+  proceso.faltantes = proceso.items.filter((it) => it.faltante === 'NO_ENTREGA' && it.saldo > 0);
+  proceso.faltantes_pendientes = proceso.faltantes.length > 0
+    && !proceso.derivados.some((d) => !['ANULADO', 'RECHAZADO'].includes(d.estado));
   return proceso;
 }
 
@@ -282,7 +313,7 @@ async function eliminarAdjunto(id) {
 
 module.exports = {
   gestiones,
-  visibilidad, puedeVer, estadosConAccion, listar, resumen, contarPendientes, obtener, obtenerCompleto, transicion, evento,
+  visibilidad, puedeVer, estadosConAccion, condPendientes, listar, resumen, contarPendientes, obtener, obtenerCompleto, transicion, evento,
   firmar, quitarFirma, actualizar, agregarAdjuntos, obtenerAdjunto, obtenerAdjuntoPorUuid, eliminarAdjunto,
   idPorUuid, cambiosDesde, visibles,
 };

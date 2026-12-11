@@ -440,7 +440,7 @@ CREATE TABLE IF NOT EXISTS proveedor_incidencias (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     proveedor_id BIGINT NOT NULL REFERENCES proveedores(id) ON DELETE CASCADE,
     proceso_id BIGINT REFERENCES procesos(id) ON DELETE SET NULL,
-    tipo VARCHAR(20) NOT NULL,                       -- RECHAZADO | OBSERVACIONES | MANUAL
+    tipo VARCHAR(20) NOT NULL,                       -- RECHAZADO | OBSERVACIONES | NO_ENTREGADO | MANUAL
     descripcion TEXT NOT NULL,
     usuario_id BIGINT REFERENCES usuarios(id),
     fecha TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -502,3 +502,68 @@ CREATE TABLE IF NOT EXISTS areas (
 CREATE UNIQUE INDEX IF NOT EXISTS areas_nombre_uq ON areas (lower(nombre));
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS area_id INT REFERENCES areas(id);
 ALTER TABLE procesos ADD COLUMN IF NOT EXISTS area_id INT REFERENCES areas(id);
+
+-- ===================== Recepciones parciales y solicitudes de faltantes =====================
+-- Cada entrega del proveedor es un Registro de inspección y recepción propio (tabla recepciones), con su
+-- encabezado y firma congelados. Los campos rec_* de procesos y proceso_items quedan como BORRADOR de la
+-- entrega en curso. Si falta algo, por ítem se decide: POSTERIOR (llegará después: la OC sigue abierta) o
+-- NO_ENTREGA (no se entregará, con justificación). Con los NO_ENTREGA, Compras genera una solicitud de
+-- faltantes (nuevo correlativo) que el solicitante confirma y pasa directo a cotización.
+ALTER TABLE procesos ADD COLUMN IF NOT EXISTS proceso_origen_id BIGINT REFERENCES procesos(id);
+CREATE INDEX IF NOT EXISTS ix_procesos_origen ON procesos (proceso_origen_id);
+ALTER TABLE proceso_items ADD COLUMN IF NOT EXISTS item_origen_id BIGINT REFERENCES proceso_items(id) ON DELETE SET NULL;
+ALTER TABLE proceso_items ADD COLUMN IF NOT EXISTS recibido NUMERIC(12,2) NOT NULL DEFAULT 0;      -- aceptado, sumando todas las entregas
+ALTER TABLE proceso_items ADD COLUMN IF NOT EXISTS faltante VARCHAR(20) NOT NULL DEFAULT '';       -- '' | POSTERIOR | NO_ENTREGA
+ALTER TABLE proceso_items ADD COLUMN IF NOT EXISTS faltante_motivo TEXT NOT NULL DEFAULT '';
+ALTER TABLE proceso_items ADD COLUMN IF NOT EXISTS rec_faltante VARCHAR(20) NOT NULL DEFAULT '';   -- borrador de la decisión
+ALTER TABLE proceso_items ADD COLUMN IF NOT EXISTS rec_faltante_motivo TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS recepciones (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    proceso_id BIGINT NOT NULL REFERENCES procesos(id) ON DELETE CASCADE,
+    nro INT NOT NULL,                                -- 1ª, 2ª... entrega del proceso
+    fecha DATE NOT NULL,
+    nro_factura VARCHAR(80) NOT NULL DEFAULT '',
+    tipo_bien VARCHAR(30) NOT NULL DEFAULT '',
+    cantidad_ok BOOLEAN NOT NULL DEFAULT FALSE,
+    estado_ok BOOLEAN NOT NULL DEFAULT FALSE,
+    documentacion_ok BOOLEAN NOT NULL DEFAULT FALSE,
+    accesorios_ok BOOLEAN NOT NULL DEFAULT FALSE,
+    especificaciones_ok BOOLEAN NOT NULL DEFAULT FALSE,
+    comentarios TEXT NOT NULL DEFAULT '',
+    -- [{ item_id, nro, descripcion, unidad, pedido, cantidad, estado, codigo_serie, modelo, observaciones,
+    --    pendiente, faltante, faltante_motivo }]  (copia fija del documento)
+    items JSONB NOT NULL DEFAULT '[]'::jsonb,
+    usuario_id BIGINT REFERENCES usuarios(id),
+    firma_nombre VARCHAR(150) NOT NULL DEFAULT '',
+    firma_cargo VARCHAR(120) NOT NULL DEFAULT '',
+    origen VARCHAR(10) NOT NULL DEFAULT 'WEB',
+    encabezado JSONB,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (proceso_id, nro)
+);
+CREATE OR REPLACE TRIGGER tr_sync_recepciones AFTER INSERT OR UPDATE OR DELETE ON recepciones
+  FOR EACH ROW EXECUTE FUNCTION sync_tocar_desde_hijo();
+
+-- Procesos registrados antes de este cambio: su única recepción pasa a ser la entrega N° 1
+WITH nuevas AS (
+  INSERT INTO recepciones (proceso_id, nro, fecha, nro_factura, tipo_bien, cantidad_ok, estado_ok, documentacion_ok,
+                           accesorios_ok, especificaciones_ok, comentarios, items, usuario_id, firma_nombre, firma_cargo,
+                           origen, encabezado, creado_en)
+  SELECT p.id, 1, p.rec_fecha, p.rec_nro_factura, p.rec_tipo_bien, p.rec_cantidad_ok, p.rec_estado_ok, p.rec_documentacion_ok,
+         p.rec_accesorios_ok, p.rec_especificaciones_ok, p.rec_comentarios,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object(
+             'item_id', it.id, 'nro', it.nro, 'descripcion', it.descripcion, 'unidad', it.unidad, 'pedido', it.cantidad,
+             'cantidad', COALESCE(it.rec_cantidad, 0), 'estado', it.rec_estado, 'codigo_serie', it.rec_codigo_serie,
+             'modelo', it.rec_modelo, 'observaciones', it.rec_observaciones, 'pendiente', 0, 'faltante', '', 'faltante_motivo', '')
+             ORDER BY it.nro) FROM proceso_items it WHERE it.proceso_id = p.id), '[]'::jsonb),
+         f.usuario_id, f.nombre, f.cargo, COALESCE(f.origen, 'WEB'), pe.datos, f.fecha
+  FROM procesos p
+  JOIN firmas f ON f.proceso_id = p.id AND f.documento = 'RECEPCION' AND f.tipo = 'RECEPCIONADO'
+  LEFT JOIN proceso_encabezados pe ON pe.proceso_id = p.id AND pe.documento = 'RECEPCION'
+  WHERE p.rec_fecha IS NOT NULL AND NOT EXISTS (SELECT 1 FROM recepciones r WHERE r.proceso_id = p.id)
+  RETURNING proceso_id
+)
+UPDATE proceso_items it
+   SET recibido = CASE WHEN it.rec_estado = 'Rechazado' THEN 0 ELSE COALESCE(it.rec_cantidad, 0) END
+  FROM nuevas n WHERE it.proceso_id = n.proceso_id;

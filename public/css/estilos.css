@@ -490,3 +490,15 @@ input[type=search]::-webkit-search-cancel-button { cursor: pointer; }
   .area-fila .btn-row { grid-column: 1 / -1; justify-content: stretch; }
   .area-fila .btn-row .btn { flex: 1; }
 }
+
+/* ---------- Recepción por entregas y faltantes ---------- */
+.fila-rec td { border-bottom: 0; }
+.fila-faltante td { padding-top: 0; }
+.fila-faltante[hidden] { display: none; }
+.faltante-caja { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; background: var(--acento-suave); border: 1px solid var(--acento-borde); color: var(--acento-texto); border-radius: var(--radio-chico); padding: .5rem .7rem; }
+.faltante-caja .check { color: var(--texto); }
+.faltante-caja input[type="text"] { min-height: 40px; }
+.entrega { margin-bottom: .6rem; }
+.entrega summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: center; }
+fieldset.faltantes { border-color: var(--acento-borde); }
+a.badge { text-decoration: none; }

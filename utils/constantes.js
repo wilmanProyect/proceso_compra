@@ -5,6 +5,11 @@ const ESTADOS = {
     nombre: 'Revisión presupuestaria', fase: 1, paso: 1, clase: 'pendiente', permiso: 'solicitud.aprobar',
     tarea: 'Aprobar o rechazar la solicitud', quien: 'Gerencia', rapida: 'aprobar-solicitud',
   },
+  // Solicitud de faltantes generada por Compras: el solicitante la confirma (o ajusta) y pasa directo a cotización
+  FALTANTES_POR_CONFIRMAR: {
+    nombre: 'Faltantes por confirmar', fase: 1, paso: 1, clase: 'pendiente', soloSolicitante: true,
+    tarea: 'Confirmar o ajustar la solicitud de los ítems faltantes', quien: 'Solicitante',
+  },
   RECHAZADO: { nombre: 'Rechazado', fase: 1, paso: 1, clase: 'rechazado' },
   ANULADO: { nombre: 'Anulado', fase: 1, paso: 1, clase: 'rechazado' },
   EN_COTIZACION: {
@@ -58,6 +63,12 @@ const MONEDAS = { BS: 'Bolivianos (Bs)', USD: 'Dólares ($us)' };
 const TIPOS_BIEN = { CONSUMO: 'Consumo / Consumible', OPERATIVO: 'Operativo', ACTIVO_FIJO: 'Activo Fijo' };
 
 const ESTADOS_INSPECCION = ['Aceptado', 'Aceptado con observaciones', 'Rechazado'];
+
+// Qué pasa con lo que no llegó completo en una recepción (por ítem)
+const FALTANTES = {
+  POSTERIOR: 'Llegará después (la O.C. sigue abierta)',
+  NO_ENTREGA: 'No se entregará',
+};
 
 const CRITERIOS = [
   'Calidad del Producto o Servicio',
@@ -173,7 +184,7 @@ function cotizacionesRequeridas(montoBs) {
 
 module.exports = {
   ESTADOS, PASOS, ESTADOS_FINALES, TIPOS_SOLICITUD, PRIORIDADES, MONEDAS, TIPOS_BIEN,
-  ESTADOS_INSPECCION, CRITERIOS, FORMULARIOS, ETAPAS_ADJUNTO, cotizacionesRequeridas,
+  ESTADOS_INSPECCION, FALTANTES, CRITERIOS, FORMULARIOS, ETAPAS_ADJUNTO, cotizacionesRequeridas,
   FORMULARIOS_SISTEMA, TIPOS_DOCUMENTO, ESTADOS_FORMULARIO,
   ESTADOS_PROVEEDOR, CLASIFICACIONES, MESES_REEVALUACION, CRITERIOS_PROVEEDOR, ESCALA_PROVEEDOR,
   RESULTADOS_EVALUACION, ACCIONES_EVALUACION, TIPOS_TIPO_EVALUACION, ESTADOS_EVALUACION, TIPOS_DOC_PROVEEDOR,

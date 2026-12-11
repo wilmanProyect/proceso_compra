@@ -137,6 +137,26 @@
     if (msg && !window.confirm(msg)) e.preventDefault();
   });
 
+  // ---------- Recepción: mostrar "¿qué pasa con lo que falta?" solo si el ítem queda incompleto ----------
+  document.querySelectorAll('.fila-rec').forEach((fila) => {
+    const extra = fila.nextElementSibling;
+    if (!extra || !extra.hasAttribute('data-faltante')) return;
+    const saldo = Number(fila.dataset.saldo) || 0;
+    const cantidad = fila.querySelector('[data-rec-cantidad]');
+    const estado = fila.querySelector('[data-rec-estado]');
+    const falta = extra.querySelector('[data-falta]');
+    const actualizar = () => {
+      const cant = Number(String(cantidad.value).replace(',', '.')) || 0;
+      const aceptado = estado.value === 'Rechazado' ? 0 : Math.min(cant, saldo);
+      const queda = Math.max(0, Math.round((saldo - aceptado) * 100) / 100);
+      extra.hidden = queda <= 0;
+      if (falta) falta.textContent = queda.toLocaleString('es-BO');
+    };
+    cantidad.addEventListener('input', actualizar);
+    estado.addEventListener('change', actualizar);
+    actualizar();
+  });
+
   // ---------- Pestañas (Adjuntos / Historial) ----------
   $$('.pestanas').forEach((grupo) => {
     const botones = $$('button[data-tab]', grupo);

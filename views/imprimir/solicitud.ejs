@@ -3,6 +3,9 @@
   const doc = tec ? 'ACTA_TECNOLOGICO' : 'SOLICITUD';
 %>
 <%- include('_cabecera') %>
+<% if (p.proceso_origen_id) { %>
+  <table style="margin-top:8px"><tr><td class="etq">SOLICITUD DE FALTANTES:</td><td>Complementa al requerimiento <strong><%= fmt.codigoRequerimiento({ sigla: p.sigla, nro_requerimiento: p.origen_nro }) %></strong>, cuyo proveedor no entregó estos ítems. La revisión presupuestaria se aprobó en ese requerimiento.</td></tr></table>
+<% } %>
 
 <% if (tec) { %>
   <div class="seccion">DATOS GENERALES</div>

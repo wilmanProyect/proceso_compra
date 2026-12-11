@@ -368,8 +368,24 @@ async function registrarIncidenciasRecepcion(client, proceso, items, usuario) {
   }
 }
 
+// Ítems que el proveedor adjudicado no entregará (decisión en la recepción) → incidencia NO_ENTREGADO
+// lista = [{ descripcion, cantidad, unidad, motivo }]
+async function registrarIncidenciasFaltantes(client, proceso, lista, usuario) {
+  const sel = proceso.seleccionada;
+  if (!sel || !sel.proveedor_id || !lista.length) return;
+  const codigo = fmt.codigoRequerimiento(proceso);
+  for (const it of lista) {
+    await proveedorModel.incidencia(client, sel.proveedor_id, {
+      procesoId: proceso.id,
+      tipo: 'NO_ENTREGADO',
+      descripcion: `${codigo} · ${it.descripcion} — No entregó ${fmt.cantidad(it.cantidad)} ${it.unidad}: ${it.motivo}`,
+      usuarioId: usuario.id,
+    });
+  }
+}
+
 module.exports = {
   ESTADOS_ELEGIBLES, crear, editar, cambiarEstado, cambiarReevaluacion, incidenciaManual,
   nuevaEvaluacion, guardarEvaluacion, aprobarEvaluacion, descartarEvaluacion, estadoResultante, calcularPromedio,
-  resolverParaCuadro, registrarIncidenciasRecepcion, unidadesDelUsuario,
+  resolverParaCuadro, registrarIncidenciasRecepcion, registrarIncidenciasFaltantes, unidadesDelUsuario,
 };

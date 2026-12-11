@@ -1,0 +1,36 @@
+<%# Entregas ya registradas: cada una es un Registro de inspección y recepción propio %>
+<h3 style="margin:1rem 0 .4rem"><%- icono('truck') %> Entregas registradas (<%= p.recepciones.length %>)</h3>
+<% p.recepciones.forEach((r) => { %>
+  <details class="seccion entrega" <%= r.nro === p.recepciones.length ? 'open' : '' %>>
+    <summary>
+      <strong>Entrega N° <%= r.nro %></strong> · <%= fmt.fecha(r.fecha) %>
+      <% if (r.nro_factura) { %> · Factura/recibo <%= r.nro_factura %><% } %>
+      · <span class="muted"><%= r.firma_nombre %></span>
+      <% if (r.items.some((x) => x.faltante === 'POSTERIOR')) { %><span class="badge pendiente">Parcial</span><% } %>
+    </summary>
+    <div class="btn-row" style="margin:.5rem 0">
+      <a class="btn sec chico" href="/procesos/<%= p.id %>/imprimir/recepcion?n=<%= r.nro %>" target="_blank" rel="noopener"><%- icono('printer') %> Imprimir registro N° <%= r.nro %></a>
+    </div>
+    <div class="tabla-wrap">
+      <table class="tabla">
+        <thead><tr><th>#</th><th>Descripción</th><th class="right">Recibido</th><th>Estado</th><th>Código / serie</th><th>Modelo</th><th>Observaciones</th><th>Lo que faltó</th></tr></thead>
+        <tbody>
+          <% r.items.forEach((x) => { %>
+            <tr>
+              <td><%= x.nro %></td><td><%= x.descripcion %></td>
+              <td class="right nowrap"><%= fmt.cantidad(x.cantidad) %> <%= x.unidad %></td>
+              <td><%= x.estado || '—' %></td><td><%= x.codigo_serie %></td><td><%= x.modelo %></td><td><%= x.observaciones %></td>
+              <td>
+                <% if (x.faltante) { %>
+                  <span class="badge <%= x.faltante === 'NO_ENTREGA' ? 'rechazado' : 'pendiente' %>"><%= fmt.cantidad(x.pendiente) %> · <%= x.faltante === 'NO_ENTREGA' ? 'No se entregará' : 'Llegará después' %></span>
+                  <% if (x.faltante_motivo) { %><div class="small muted"><%= x.faltante_motivo %></div><% } %>
+                <% } else { %>—<% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% if (r.comentarios) { %><p class="small pre"><strong>Comentarios:</strong> <%= r.comentarios %></p><% } %>
+  </details>
+<% }) %>

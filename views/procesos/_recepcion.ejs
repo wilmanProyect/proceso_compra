@@ -1,25 +1,27 @@
 <%
-  const ed = acciones.editarRecepcion;
+  // Borrador de la entrega en curso (solo ítems con saldo pendiente). Las entregas ya registradas están en _entregas.
   const checks = [
     ['rec_cantidad_ok', 'Cantidad conforme'], ['rec_estado_ok', 'Estado físico conforme'], ['rec_documentacion_ok', 'Documentación conforme'],
     ['rec_accesorios_ok', 'Accesorios completos'], ['rec_especificaciones_ok', 'Especificaciones verificadas'],
   ];
+  const nroEntrega = p.recepciones.length + 1;
 %>
-<form method="post" action="/procesos/<%= p.id %>/recepcion">
+<form method="post" action="/procesos/<%= p.id %>/recepcion" class="form-recepcion">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="paso" value="4">
+  <h3 style="margin:1rem 0 .4rem"><%= nroEntrega > 1 ? `Entrega N° ${nroEntrega} (saldo pendiente)` : 'Registro de la entrega' %></h3>
   <fieldset>
     <legend>1. Datos generales</legend>
     <div class="grid g4">
       <div><label for="rec_fecha">Fecha de recepción *</label>
-        <% if (ed) { %><input type="date" id="rec_fecha" name="rec_fecha" value="<%= fmt.fechaInput(p.rec_fecha) || fmt.hoy() %>"><% } else { %><div><%= fmt.fecha(p.rec_fecha) %></div><% } %></div>
+        <input type="date" id="rec_fecha" name="rec_fecha" value="<%= fmt.fechaInput(p.rec_fecha) || fmt.hoy() %>"></div>
       <div><label>Orden de compra</label><div><%= fmt.codigoOc(p) || 'No aplica' %></div></div>
       <div><label>Proveedor</label><div><%= p.seleccionada ? p.seleccionada.proveedor : '—' %></div></div>
       <div><label for="rec_nro_factura">N° de factura o recibo</label>
-        <% if (ed) { %><input type="text" id="rec_nro_factura" name="rec_nro_factura" value="<%= p.rec_nro_factura %>"><% } else { %><div><%= p.rec_nro_factura || '—' %></div><% } %></div>
+        <input type="text" id="rec_nro_factura" name="rec_nro_factura" value="<%= p.rec_nro_factura %>"></div>
       <div class="span-all"><label>Tipo de bien *</label>
+        <% const ultimoTipo = p.recepciones.length ? p.recepciones[p.recepciones.length - 1].tipo_bien : ''; %>
         <% Object.entries(C.TIPOS_BIEN).forEach(([k, v]) => { %>
-          <% if (ed) { %><label class="check"><input type="radio" name="rec_tipo_bien" value="<%= k %>" <%= (p.rec_tipo_bien || (p.requiere_oc ? 'ACTIVO_FIJO' : '')) === k ? 'checked' : '' %>> <%= v %></label>
-          <% } else { %><span class="check"><%= p.rec_tipo_bien === k ? '☑' : '☐' %> <%= v %></span><% } %>
+          <label class="check"><input type="radio" name="rec_tipo_bien" value="<%= k %>" <%= (p.rec_tipo_bien || ultimoTipo || (p.requiere_oc ? 'ACTIVO_FIJO' : '')) === k ? 'checked' : '' %>> <%= v %></label>
         <% }) %>
       </div>
     </div>
@@ -27,23 +29,36 @@
 
   <fieldset>
     <legend>2. ¿Qué llegó?</legend>
+    <p class="small muted" style="margin-top:0">Escribe lo que llegó en esta entrega (0 si no llegó). Si queda algo pendiente, elige qué pasa con ese saldo.</p>
     <div class="tabla-wrap">
       <table class="tabla">
-        <thead><tr><th>#</th><th>Descripción</th><th>Pedido</th><th>Recibido *</th><th>Estado *</th><th>Código / N° serie</th><th>Modelo</th><th>Observaciones</th></tr></thead>
+        <thead><tr><th>#</th><th>Descripción</th><th class="right">Pedido</th><th class="right">Ya recibido</th><th class="right">Pendiente</th><th>Recibido ahora *</th><th>Estado *</th><th>Código / N° serie</th><th>Modelo</th><th>Observaciones</th></tr></thead>
         <tbody>
-          <% p.items.forEach((it) => { const n = `it[i${it.id}]`; %>
-            <tr>
-              <td><%= it.nro %></td><td><%= it.descripcion %></td><td class="nowrap"><%= fmt.cantidad(it.cantidad) %> <%= it.unidad %></td>
-              <% if (ed) { %>
-                <td><input type="number" step="0.01" min="0" name="<%= n %>[cantidad]" value="<%= Number(it.rec_cantidad ?? it.cantidad) %>" style="width:90px" aria-label="Cantidad recibida"></td>
-                <td><select name="<%= n %>[estado]" aria-label="Estado de inspección"><option value="">—</option>
-                  <% C.ESTADOS_INSPECCION.forEach((e) => { %><option <%= (it.rec_estado || 'Aceptado') === e ? 'selected' : '' %>><%= e %></option><% }) %></select></td>
-                <td><input type="text" name="<%= n %>[codigo_serie]" value="<%= it.rec_codigo_serie %>" aria-label="Código o serie"></td>
-                <td><input type="text" name="<%= n %>[modelo]" value="<%= it.rec_modelo %>" aria-label="Modelo"></td>
-                <td><input type="text" name="<%= n %>[observaciones]" value="<%= it.rec_observaciones %>" aria-label="Observaciones"></td>
-              <% } else { %>
-                <td><%= fmt.cantidad(it.rec_cantidad) %></td><td><%= it.rec_estado %></td><td><%= it.rec_codigo_serie %></td><td><%= it.rec_modelo %></td><td><%= it.rec_observaciones %></td>
-              <% } %>
+          <% porRecibir.forEach((it) => { const n = `it[i${it.id}]`; %>
+            <tr class="fila-rec" data-saldo="<%= it.saldo %>">
+              <td><%= it.nro %></td><td><%= it.descripcion %></td>
+              <td class="right nowrap"><%= fmt.cantidad(it.cantidad) %> <%= it.unidad %></td>
+              <td class="right"><%= fmt.cantidad(it.recibido) %></td>
+              <td class="right"><strong><%= fmt.cantidad(it.saldo) %></strong></td>
+              <td><input type="number" step="0.01" min="0" max="<%= it.saldo %>" name="<%= n %>[cantidad]" value="<%= Number(it.rec_cantidad ?? it.saldo) %>" style="width:90px" aria-label="Cantidad recibida del ítem <%= it.nro %>" data-rec-cantidad></td>
+              <td><select name="<%= n %>[estado]" aria-label="Estado de inspección del ítem <%= it.nro %>" data-rec-estado><option value="">—</option>
+                <% C.ESTADOS_INSPECCION.forEach((e) => { %><option <%= (it.rec_estado || 'Aceptado') === e ? 'selected' : '' %>><%= e %></option><% }) %></select></td>
+              <td><input type="text" name="<%= n %>[codigo_serie]" value="<%= it.rec_codigo_serie %>" aria-label="Código o serie del ítem <%= it.nro %>"></td>
+              <td><input type="text" name="<%= n %>[modelo]" value="<%= it.rec_modelo %>" aria-label="Modelo del ítem <%= it.nro %>"></td>
+              <td><input type="text" name="<%= n %>[observaciones]" value="<%= it.rec_observaciones %>" aria-label="Observaciones del ítem <%= it.nro %>"></td>
+            </tr>
+            <tr class="fila-faltante" data-faltante>
+              <td></td>
+              <td colspan="9">
+                <div class="faltante-caja">
+                  <span class="small"><%- icono('triangle-alert') %> <strong>Falta <span data-falta><%= fmt.cantidad(it.saldo) %></span> <%= it.unidad %>.</strong> ¿Qué pasa con lo que falta?</span>
+                  <% Object.entries(C.FALTANTES).forEach(([k, v]) => { %>
+                    <label class="check"><input type="radio" name="<%= n %>[faltante]" value="<%= k %>" <%= it.rec_faltante === k ? 'checked' : '' %>> <%= v %></label>
+                  <% }) %>
+                  <input type="text" name="<%= n %>[faltante_motivo]" value="<%= it.rec_faltante_motivo %>" maxlength="1000"
+                    placeholder="Justificación (obligatoria si no se entregará): ej. el proveedor ya no tiene stock" aria-label="Justificación del faltante del ítem <%= it.nro %>" style="flex:1;min-width:240px">
+                </div>
+              </td>
             </tr>
           <% }) %>
         </tbody>
@@ -54,23 +69,17 @@
   <fieldset>
     <legend>3. Verificación</legend>
     <% checks.forEach(([k, et]) => { %>
-      <% if (ed) { %><label class="check"><input type="checkbox" name="<%= k %>" <%= p[k] ? 'checked' : '' %>> <%= et %></label>
-      <% } else { %><span class="check"><%= p[k] ? '☑' : '☐' %> <%= et %></span><% } %>
+      <label class="check"><input type="checkbox" name="<%= k %>" <%= p[k] ? 'checked' : '' %>> <%= et %></label>
     <% }) %>
   </fieldset>
 
   <fieldset>
     <legend>4. Comentarios</legend>
-    <% if (ed) { %><textarea name="rec_comentarios" aria-label="Comentarios"><%= p.rec_comentarios %></textarea><% } else { %><div class="pre"><%= p.rec_comentarios || '—' %></div><% } %>
+    <textarea name="rec_comentarios" aria-label="Comentarios"><%= p.rec_comentarios %></textarea>
   </fieldset>
 
-  <% if (ed) { %>
-    <div class="btn-row">
-      <button class="btn grande" name="accion" value="enviar" data-confirm="¿Registrar la recepción? Pasará a emitir la nota de entrega.">Registrar recepción →</button>
-      <button class="btn sec" name="accion" value="guardar">Guardar y seguir después</button>
-    </div>
-  <% } %>
+  <div class="btn-row">
+    <button class="btn grande" name="accion" value="enviar" data-confirm="¿Registrar esta entrega? Si todo quedó completo (o lo que falta no se entregará), pasará a emitir la nota de entrega.">Registrar entrega →</button>
+    <button class="btn sec" name="accion" value="guardar">Guardar y seguir después</button>
+  </div>
 </form>
-<div class="firmas">
-  <%- include('_firma', { clave: 'RECEPCION.RECEPCIONADO', etiqueta: 'Recepcionado e inspeccionado por' }) %>
-</div>

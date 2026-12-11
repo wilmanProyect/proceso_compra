@@ -2,7 +2,7 @@
   const base = `/procesos/${p.id}`;
   const esServicio = p.tipo_solicitud === 'SERVICIO';
   const notas = p.eventos.filter((e) => e.accion === 'Seguimiento');
-  const mostrarRegistro = !esServicio && (acciones.editarRecepcion || p.rec_fecha || ['EN_ALMACEN', 'CERRADO'].includes(p.estado));
+  const porRecibir = p.items.filter((it) => it.saldo > 0 && it.faltante !== 'NO_ENTREGA');
 %>
 <% if (esServicio) { %>
   <%- include('_subtareas', { enCurso: p.estado === 'EN_SEGUIMIENTO', lista: [
@@ -21,11 +21,20 @@
   <% if (p.cierre_comentario) { %><div class="alert ok"><strong>Servicio concluido:</strong> <span class="pre"><%= p.cierre_comentario %></span></div><% } %>
 <% } else { %>
   <%- include('_subtareas', { enCurso: p.estado === 'EN_SEGUIMIENTO', lista: [
-    ['Registrar la inspección y recepción cuando llegue el material', 'Responsable de Compras', !!p.firmas['RECEPCION.RECEPCIONADO']],
+    [p.recepciones.length ? 'Registrar las entregas del proveedor hasta completar el pedido' : 'Registrar la inspección y recepción cuando llegue el material',
+      'Responsable de Compras', ['EN_ALMACEN', 'CERRADO'].includes(p.estado)],
   ] }) %>
 
   <% if (acciones.editarRecepcion) { %>
-    <div id="trabajo" class="alert info">Cuando llegue el material, revísalo y completa este registro. Al registrarlo pasa directo a emitir la nota de entrega. Adjunta la factura o recibo en <strong>Adjuntos</strong> (abajo).</div>
+    <div id="trabajo" class="alert info">
+      <% if (p.recepciones.length) { %>
+        Ya se registraron <strong><%= p.recepciones.length %></strong> entrega(s). Registra aquí la siguiente entrega del saldo pendiente.
+      <% } else { %>
+        Cuando llegue el material, revísalo y completa este registro.
+      <% } %>
+      Si algo no llegó completo, indica por ítem si <strong>llegará después</strong> (la orden de compra sigue abierta) o si <strong>no se entregará</strong> (con la justificación).
+      Adjunta la factura o recibo en <strong>Adjuntos</strong> (abajo).
+    </div>
   <% } %>
 <% } %>
 
@@ -47,4 +56,8 @@
   </fieldset>
 <% } %>
 
-<% if (mostrarRegistro) { %><%- include('_recepcion') %><% } %>
+<% if (!esServicio) { %>
+  <% if (p.recepciones.length) { %><%- include('_entregas') %><% } %>
+  <% if (acciones.editarRecepcion && porRecibir.length) { %><%- include('_recepcion', { porRecibir }) %><% } %>
+  <%- include('_faltantes') %>
+<% } %>

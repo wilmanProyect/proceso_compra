@@ -181,7 +181,8 @@ function evaluacion(notas, extra = {}) {
   await c.compras.get(ruta);
   await c.compras.post(`${ruta}/recepcion`, {
     rec_fecha: '2026-11-27', rec_tipo_bien: 'CONSUMO', [`it[i${item}][cantidad]`]: '10', [`it[i${item}][estado]`]: 'Rechazado',
-    [`it[i${item}][observaciones]`]: 'Bolsas rotas', accion: 'enviar', paso: '4',
+    [`it[i${item}][observaciones]`]: 'Bolsas rotas', [`it[i${item}][faltante]`]: 'NO_ENTREGA',
+    [`it[i${item}][faltante_motivo]`]: 'El proveedor no repone', accion: 'enviar', paso: '4',
   });
   r = await c.compras.get(`/proveedores/${A}`);
   ok(r.texto.includes('Rechazado en recepción') && r.texto.includes('Bolsas rotas'), 'Recepción con ítem rechazado genera una incidencia en la ficha');

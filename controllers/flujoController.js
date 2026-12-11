@@ -90,4 +90,7 @@ module.exports = {
   guardarRecepcion: accion('guardarRecepcion', (b) => ({ ...b, enviar: b.accion === 'enviar', items: porItem(b.it) }), { quedarse: true }),
   entrega: accion('entrega', (b) => ({ ...b, entregar: b.accion === 'entregar', items: porItem(b.it) }), { quedarse: true }),
   confirmarEntrega: accion('confirmarEntrega'),
+  // Faltantes
+  generarFaltantes: accion('generarFaltantes'),
+  confirmarFaltantes: accion('confirmarFaltantes', (b) => ({ comentarios: b.comentarios, items: porItem(b.it) })),
 };

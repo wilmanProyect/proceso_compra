@@ -1,6 +1,7 @@
 <% const tec = p.tipo_solicitud === 'EQUIPO_TECNOLOGICO'; %>
 <dl class="datos">
   <div><dt>Solicitante</dt><dd><%= p.solicitante_nombre %></dd></div>
+  <% if (p.proceso_origen_id) { %><div><dt>Complementa a</dt><dd><a href="/procesos/<%= p.proceso_origen_id %>"><%= fmt.codigoRequerimiento({ sigla: p.sigla, nro_requerimiento: p.origen_nro }) %></a> (faltantes)</dd></div><% } %>
   <div><dt>Área solicitante</dt><dd><%= p.area_nombre || '—' %></dd></div>
   <div><dt>Fecha</dt><dd><%= fmt.fecha(p.fecha_solicitud) %></dd></div>
   <div><dt>Tipo</dt><dd><%= C.TIPOS_SOLICITUD[p.tipo_solicitud] %></dd></div>

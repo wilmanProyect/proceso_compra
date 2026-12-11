@@ -237,7 +237,10 @@ const opp = (tipo, procesoUuid, datos = {}, estadoEsperado) => ({
   ok(r.json.resultados[0].error.codigo === 'TIPO_INVALIDO', 'REVISAR_RECEPCION ya no existe → TIPO_INVALIDO');
   r = await a.compras.req('GET', `/procesos/${P}`);
   const itemRec = r.json.proceso.items.find((it) => it.uuid === I1);
-  ok(itemRec.rec_codigo_serie === 'SN1' && Number(itemRec.rec_cantidad) === 2, 'Datos de recepción guardados por uuid de ítem');
+  const entrega1 = (r.json.proceso.recepciones || [])[0] || { items: [] };
+  const recI1 = entrega1.items.find((x) => x.item_uuid === I1) || {};
+  ok(recI1.codigo_serie === 'SN1' && Number(recI1.cantidad) === 2 && Number(itemRec.recibido) === 2 && entrega1.nro === 1,
+    'Datos de recepción guardados por uuid de ítem (entrega N° 1)');
 
   // ---------- Fase 2 desde la cola ----------
   r = await a.contador.push([opp('INGRESO', P, { ingreso_comprobante: 'OCT-55' }, 'EN_ALMACEN')]);

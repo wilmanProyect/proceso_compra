@@ -30,13 +30,15 @@
   <div class="tareas">
     <% tareas.forEach((p) => {
          const est = C.ESTADOS[p.estado];
-         const tarea = p.tipo_solicitud === 'SERVICIO' && est.tareaServicio ? est.tareaServicio : est.tarea;
+         let tarea = p.tipo_solicitud === 'SERVICIO' && est.tareaServicio ? est.tareaServicio : est.tarea;
+         let pasoTarea = est.paso;
+         if (p.acciones.generarFaltantes && !p.acciones.entrega) { tarea = 'Generar la solicitud de compra de los ítems faltantes'; pasoTarea = 4; }
          const r = rapidas[p.estado];
          const rapida = r && p.acciones[r.bandera];
          const monto = montoTexto(p); %>
       <article class="tarea">
         <div>
-          <div class="small muted"><span class="chip-unidad"><%= p.unidad_nombre %></span> · Paso <%= est.paso %> de 5</div>
+          <div class="small muted"><span class="chip-unidad"><%= p.unidad_nombre %></span> · Paso <%= pasoTarea %> de 5</div>
           <div class="que"><%= tarea %></div>
           <div class="detalle">
             <a href="/procesos/<%= p.id %>"><strong><%= fmt.codigoRequerimiento(p) %></strong></a>

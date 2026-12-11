@@ -23,9 +23,12 @@ const TIPOS = {
   AUTORIZAR_OC: 'autorizarOc',
   SEGUIMIENTO: 'seguimiento',
   CERRAR_SERVICIO: 'cerrarServicio',
-  GUARDAR_RECEPCION: 'guardarRecepcion', // enviar=true pasa directo a EN_ALMACEN (emitir nota de entrega)
+  // enviar=true registra una entrega. Ítems incompletos: faltante POSTERIOR (sigue en EN_SEGUIMIENTO) o NO_ENTREGA (con faltante_motivo)
+  GUARDAR_RECEPCION: 'guardarRecepcion',
   ENTREGA: 'entrega', // entregar=true emite la nota de entrega y cierra el proceso
   CONFIRMAR_ENTREGA: 'confirmarEntrega',
+  GENERAR_FALTANTES: 'generarFaltantes', // solo en línea: crea la solicitud de faltantes (nuevo correlativo)
+  CONFIRMAR_FALTANTES: 'confirmarFaltantes', // items: { uuid: { cantidad, quitar } } → EN_COTIZACION
 };
 const TIPO_CREAR = 'CREAR_SOLICITUD';
 const TIPOS_VALIDOS = [TIPO_CREAR, ...Object.keys(TIPOS)];
@@ -51,6 +54,7 @@ const TRADUCIR = {
   }),
   guardarRecepcion: (p, d) => ({ ...d, items: porItem(p, d.items) }),
   entrega: (p, d) => ({ ...d, items: porItem(p, d.items) }),
+  confirmarFaltantes: (p, d) => ({ ...d, items: porItem(p, d.items) }),
 };
 
 // Resumen del proceso para la respuesta, solo si el usuario puede verlo

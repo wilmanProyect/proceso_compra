@@ -33,7 +33,8 @@ function numeroONull(v) { return v === null || v === undefined ? null : Number(v
 // Proceso completo (procesoModel.obtenerCompleto) → JSON para la app. Los precios se indexan por uuid de ítem.
 function proceso(p, usuario) {
   const {
-    items, cotizaciones, seleccionada, firmas, eventos, adjuntos, formularios, ...cabecera
+    items, cotizaciones, seleccionada, firmas, eventos, adjuntos, formularios, recepciones = [], derivados = [], faltantes = [],
+    ...cabecera
   } = p;
   const uuidItem = Object.fromEntries(items.map((it) => [String(it.id), it.uuid]));
   return {
@@ -61,6 +62,20 @@ function proceso(p, usuario) {
       comentario: e.comentario, estado_nuevo: e.estado_nuevo, fecha: e.fecha, origen: e.origen, fecha_cliente: e.fecha_cliente,
     })),
     adjuntos: adjuntos.map(adjunto),
+    proceso_origen_id: numeroONull(p.proceso_origen_id),
+    codigo_origen: p.proceso_origen_id ? fmt.codigoRequerimiento({ sigla: p.sigla, nro_requerimiento: p.origen_nro }) : null,
+    // Una por entrega del proveedor; los ítems son la copia fija del documento (item_uuid para cruzar con items)
+    recepciones: recepciones.map((r) => ({
+      ...r,
+      id: Number(r.id),
+      proceso_id: Number(r.proceso_id),
+      usuario_id: numeroONull(r.usuario_id),
+      items: (r.items || []).map((x) => ({ ...x, item_uuid: uuidItem[String(x.item_id)] || null })),
+    })),
+    derivados: derivados.map((x) => ({
+      id: Number(x.id), estado: x.estado, codigo: fmt.codigoRequerimiento({ sigla: p.sigla, nro_requerimiento: x.nro_requerimiento }),
+    })),
+    faltantes_pendientes: !!p.faltantes_pendientes,
     acciones: calcularAcciones(usuario, p),
   };
 }

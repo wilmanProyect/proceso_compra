@@ -123,6 +123,18 @@ async function congelarDocumento(client, procesoId, clave) {
   );
 }
 
+// Encabezado vigente de un documento del proceso (para guardarlo en documentos que se repiten, como cada recepción)
+async function encabezadoVigente(client, procesoId, clave) {
+  const { rows } = await client.query(
+    `SELECT ${SQL_ENCABEZADO} AS datos
+     FROM procesos p JOIN unidades_negocio u ON u.id = p.unidad_id
+     LEFT JOIN formularios f ON f.unidad_id = p.unidad_id AND f.clave = $2::varchar
+     WHERE p.id = $1`,
+    [procesoId, clave],
+  );
+  return rows[0] ? rows[0].datos : null;
+}
+
 // Congela el encabezado de una evaluación de proveedor (al aprobarse). Si ya estaba congelado no lo toca.
 async function congelarEvaluacion(client, evaluacionId) {
   await client.query(
@@ -166,6 +178,6 @@ async function encabezadosProceso(procesoId, client = db) {
 }
 
 module.exports = {
-  congelarDocumento, congelarEvaluacion, congelarTerminados, encabezadosProceso,
+  congelarDocumento, encabezadoVigente, congelarEvaluacion, congelarTerminados, encabezadosProceso,
   porUnidad, listar, obtener, historial, guardar, tiposDocumento, agregarTipo, cambiarTipo,
 };

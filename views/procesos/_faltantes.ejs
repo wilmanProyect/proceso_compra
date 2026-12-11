@@ -1,0 +1,47 @@
+<%#
+  Ítems que el proveedor no entregará y solicitud(es) de faltantes generadas desde este proceso.
+  Se muestra en los pasos 4 y 5.
+%>
+<% const vigente = p.derivados.find((d) => !['ANULADO', 'RECHAZADO'].includes(d.estado)); %>
+<% if (p.faltantes.length) { %>
+  <fieldset class="faltantes" id="faltantes">
+    <legend><%- icono('triangle-alert') %> Ítems que no se entregarán</legend>
+    <div class="tabla-wrap">
+      <table class="tabla">
+        <thead><tr><th>#</th><th>Descripción</th><th class="right">Pedido</th><th class="right">Recibido</th><th class="right">Faltante</th><th>Justificación</th></tr></thead>
+        <tbody>
+          <% p.faltantes.forEach((it) => { %>
+            <tr><td><%= it.nro %></td><td><%= it.descripcion %></td>
+              <td class="right nowrap"><%= fmt.cantidad(it.cantidad) %> <%= it.unidad %></td>
+              <td class="right"><%= fmt.cantidad(it.recibido) %></td>
+              <td class="right"><strong><%= fmt.cantidad(it.saldo) %></strong></td>
+              <td><%= it.faltante_motivo %></td></tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+
+    <% if (acciones.generarFaltantes) { %>
+      <div class="trabajo" style="margin-top:.8rem">
+        <h3><%- icono('plus') %> Nueva solicitud de compra con los faltantes</h3>
+        <p class="small">Se crea una solicitud con su propio número (siguiente correlativo), que <strong>complementa a <%= fmt.codigoRequerimiento(p) %></strong>.
+          <%= p.solicitante_nombre %> la confirmará o ajustará, y pasará <strong>directo a cotización</strong> (sin nueva revisión presupuestaria).
+          Este proceso sigue normal con lo que sí se recibió.</p>
+        <form method="post" action="/procesos/<%= p.id %>/generar-faltantes">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="paso" value="4">
+          <button class="btn grande" data-confirm="¿Generar la solicitud de compra de los ítems faltantes?"><%- icono('plus') %> Generar solicitud de faltantes</button>
+        </form>
+      </div>
+    <% } else if (!vigente && !['EN_ALMACEN', 'CERRADO'].includes(p.estado)) { %>
+      <p class="small muted">La solicitud de faltantes se podrá generar cuando termine la recepción.</p>
+    <% } else if (!vigente) { %>
+      <p class="small muted">Pendiente: el Responsable de Compras debe generar la solicitud de faltantes.</p>
+    <% } %>
+  </fieldset>
+<% } %>
+<% if (p.derivados.length) { %>
+  <div class="alert info">
+    <%- icono('files') %> Solicitud(es) de faltantes:
+    <% p.derivados.forEach((d, i) => { %><%= i ? ', ' : '' %><a href="/procesos/<%= d.id %>"><strong><%= fmt.codigoRequerimiento(d) %></strong></a> (<%= (C.ESTADOS[d.estado] || {}).nombre || d.estado %>)<% }) %>
+  </div>
+<% } %>

@@ -28,7 +28,7 @@ async function inicio(req, res, next) {
     const tareas = pendientes.filter((p) => {
       const acc = calcularAcciones(req.usuario, { ...p, firmas: {} });
       p.acciones = acc;
-      return Object.entries(acc).some(([k, v]) => v && !['anular', 'seguimiento', 'desbloquear', 'confirmarEntrega'].includes(k));
+      return Object.entries(acc).some(([k, v]) => v && !pasos.SECUNDARIAS.includes(k));
     });
     res.render('inicio', {
       title: 'Inicio',
@@ -151,7 +151,16 @@ const DOCUMENTOS_IMPRESION = {
   solicitud: { vista: 'solicitud', formulario: (p) => (p.tipo_solicitud === 'EQUIPO_TECNOLOGICO' ? 'ACTA_TECNOLOGICO' : 'SOLICITUD') },
   cuadro: { vista: 'cuadro', formulario: () => 'CUADRO', disponible: (p) => p.cotizaciones.length > 0 },
   'orden-compra': { vista: 'orden-compra', formulario: () => 'ORDEN_COMPRA', disponible: (p) => p.oc_numero },
-  recepcion: { vista: 'recepcion', formulario: () => 'RECEPCION', disponible: (p) => p.rec_fecha },
+  // Una por entrega: ?n=<nro> (por defecto la última). Cada una lleva su encabezado congelado.
+  recepcion: {
+    vista: 'recepcion',
+    formulario: () => 'RECEPCION',
+    disponible: (p) => p.recepciones.length > 0,
+    preparar: (p, q) => {
+      const r = p.recepciones.find((x) => x.nro === Number(q.n)) || p.recepciones[p.recepciones.length - 1];
+      return { r, congelado: r.encabezado, sufijo: ` · Entrega N° ${r.nro}` };
+    },
+  },
   'nota-entrega': { vista: 'nota-entrega', formulario: () => 'NOTA_ENTREGA', disponible: (p) => p.ne_numero },
 };
 
@@ -167,12 +176,14 @@ async function imprimir(req, res, next) {
       return res.redirect(`/procesos/${proceso.id}`);
     }
     const tipoForm = doc.formulario(proceso);
+    const extra = doc.preparar ? doc.preparar(proceso, req.query) : {};
     // Documento terminado: usa el encabezado y los datos de la unidad congelados al terminarlo
-    const congelado = proceso.encabezados[tipoForm];
+    const congelado = extra.congelado || proceso.encabezados[tipoForm];
     const p = congelado ? { ...proceso, ...congelado.unidad } : proceso;
     return res.render(`imprimir/${doc.vista}`, {
       layout: 'layouts/imprimir',
-      title: `${C.FORMULARIOS[tipoForm]} ${fmt.codigoRequerimiento(p)}`,
+      title: `${C.FORMULARIOS[tipoForm]} ${fmt.codigoRequerimiento(p)}${extra.sufijo || ''}`,
+      r: extra.r,
       p,
       form: congelado ? congelado.form : (proceso.formularios[tipoForm] || {}),
       tituloDoc: C.FORMULARIOS[tipoForm],

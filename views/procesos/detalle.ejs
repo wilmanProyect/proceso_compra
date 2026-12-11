@@ -6,7 +6,7 @@
     1: ['solicitud', true],
     2: ['cuadro', p.cotizaciones.length > 0],
     3: ['orden-compra', !!p.oc_numero],
-    4: ['recepcion', !!p.rec_fecha && p.tipo_solicitud !== 'SERVICIO'],
+    4: ['recepcion', p.recepciones.length > 0 && p.tipo_solicitud !== 'SERVICIO'],
     5: ['nota-entrega', !!p.ne_numero],
   };
   const iconos = { mio: 'arrow-right', espera: 'hourglass', fin: 'circle-check', detenido: 'circle-x' };
@@ -25,6 +25,9 @@
       <span class="badge neutro"><%= C.TIPOS_SOLICITUD[p.tipo_solicitud] %></span>
       <span class="badge neutro">Prioridad <%= C.PRIORIDADES[p.prioridad] %></span>
       <span class="badge neutro">Solicitó: <%= p.solicitante_nombre %></span>
+      <% if (p.proceso_origen_id) { %><a class="badge pendiente" href="/procesos/<%= p.proceso_origen_id %>">Complementa a <%= fmt.codigoRequerimiento({ sigla: p.sigla, nro_requerimiento: p.origen_nro }) %></a><% } %>
+      <% p.derivados.forEach((d) => { %><a class="badge pendiente" href="/procesos/<%= d.id %>">Faltantes: <%= fmt.codigoRequerimiento(d) %></a><% }) %>
+      <% if (p.estado === 'EN_SEGUIMIENTO' && p.recepciones.length) { %><span class="badge pendiente">Recepción parcial</span><% } %>
     </div>
   </div>
 </section>

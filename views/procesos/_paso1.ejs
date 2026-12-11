@@ -1,12 +1,55 @@
-<% const base = `/procesos/${p.id}`; %>
-<%- include('_subtareas', {
-  enCurso: p.estado === 'PENDIENTE_APROBACION',
-  lista: [
-    ['Registrar la solicitud', p.solicitante_nombre, !!p.firmas[`${docSolicitud}.SOLICITADO`]],
-    ['Revisión presupuestaria: aprobar o rechazar', 'Gerencia', !!p.firmas[`${docSolicitud}.AUTORIZADO`]],
-    ['Recibir la solicitud para cotizar', 'Responsable de Compras', !!p.firmas[`${docSolicitud}.RECIBIDO`]],
-  ],
-}) %>
+<%
+  const base = `/procesos/${p.id}`;
+  const deFaltantes = !!p.proceso_origen_id;
+  const codigoOrigen = deFaltantes ? fmt.codigoRequerimiento({ sigla: p.sigla, nro_requerimiento: p.origen_nro }) : '';
+%>
+<% if (deFaltantes) { %>
+  <%- include('_subtareas', {
+    enCurso: p.estado === 'FALTANTES_POR_CONFIRMAR',
+    lista: [
+      [`Generar la solicitud con los faltantes de ${codigoOrigen}`, 'Responsable de Compras', true],
+      ['Confirmar o ajustar la solicitud (sin nueva revisión presupuestaria)', p.solicitante_nombre, !!p.firmas[`${docSolicitud}.SOLICITADO`]],
+      ['Recibir la solicitud para cotizar', 'Responsable de Compras', !!p.firmas[`${docSolicitud}.RECIBIDO`]],
+    ],
+  }) %>
+  <div class="alert info"><%- icono('files') %> Solicitud de faltantes: complementa a <a href="/procesos/<%= p.proceso_origen_id %>"><strong><%= codigoOrigen %></strong></a>, cuyo proveedor no entregó estos ítems. Ya fue aprobada en revisión presupuestaria en esa solicitud.</div>
+<% } else { %>
+  <%- include('_subtareas', {
+    enCurso: p.estado === 'PENDIENTE_APROBACION',
+    lista: [
+      ['Registrar la solicitud', p.solicitante_nombre, !!p.firmas[`${docSolicitud}.SOLICITADO`]],
+      ['Revisión presupuestaria: aprobar o rechazar', 'Gerencia', !!p.firmas[`${docSolicitud}.AUTORIZADO`]],
+      ['Recibir la solicitud para cotizar', 'Responsable de Compras', !!p.firmas[`${docSolicitud}.RECIBIDO`]],
+    ],
+  }) %>
+<% } %>
+
+<% if (acciones.confirmarFaltantes) { %>
+  <div class="trabajo" id="trabajo">
+    <h3><%- icono('arrow-right') %> Confirma la solicitud de faltantes</h3>
+    <p class="small">Revisa lo que falta comprar. Puedes cambiar las cantidades o quitar lo que ya no necesites. Al confirmar pasa <strong>directo a Compras para cotizar</strong>.</p>
+    <form method="post" action="<%= base %>/confirmar-faltantes">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="paso" value="1">
+      <div class="tabla-wrap">
+        <table class="tabla">
+          <thead><tr><th>#</th><th>Descripción</th><th>Cantidad *</th><th>Unidad</th><th>Quitar</th></tr></thead>
+          <tbody>
+            <% p.items.forEach((it) => { const n = `it[i${it.id}]`; %>
+              <tr><td><%= it.nro %></td><td class="pre"><%= it.descripcion %></td>
+                <td><input type="number" step="0.01" min="0.01" name="<%= n %>[cantidad]" value="<%= Number(it.cantidad) %>" style="width:100px" aria-label="Cantidad del ítem <%= it.nro %>"></td>
+                <td><%= it.unidad %></td>
+                <td><label class="check"><input type="checkbox" name="<%= n %>[quitar]" value="1"> Ya no lo necesito</label></td></tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:.6rem"><label for="c-falt">Comentarios</label><textarea id="c-falt" name="comentarios"><%= p.comentarios %></textarea></div>
+      <div class="btn-row" style="margin-top:.6rem">
+        <button class="btn grande" data-confirm="¿Confirmar la solicitud de faltantes? Pasará directo a cotización."><%- icono('send') %> Confirmar y enviar a cotización</button>
+      </div>
+    </form>
+  </div>
+<% } %>
 
 <% if (p.estado === 'RECHAZADO') { %><div class="alert error"><strong>Rechazada:</strong> <%= p.motivo_rechazo %></div><% } %>
 <% if (p.estado === 'CERRADO_STOCK') { %><div class="alert info">El material existe en stock. Gestione la entrega con el Coordinador Adm. y RRHH.</div><% } %>

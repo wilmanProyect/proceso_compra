@@ -39,10 +39,10 @@
           <tbody>
             <% p.items.forEach((it) => {
                  const pu = (sel.precios[it.id] || 0) * factor;
-                 const cant = it.ne_cantidad ?? (it.rec_estado === 'Rechazado' ? 0 : (it.rec_cantidad ?? it.cantidad));
+                 const cant = it.ne_cantidad ?? Number(it.recibido);
                  totalNe += pu * Number(cant || 0); %>
-              <tr><td><%= it.nro %></td><td><%= it.descripcion %></td><td><%= it.rec_codigo_serie %></td><td><%= it.rec_modelo %></td>
-                <td><% if (ed) { %><input type="number" step="0.01" min="0" name="it[i<%= it.id %>][cantidad]" value="<%= Number(cant || 0) %>" style="width:90px" aria-label="Cantidad entregada"><% } else { %><%= fmt.cantidad(cant) %><% } %></td>
+              <tr><td><%= it.nro %></td><td><%= it.descripcion %><% if (it.faltante === 'NO_ENTREGA' && it.saldo > 0) { %><div class="small muted">No se entregaron <%= fmt.cantidad(it.saldo) %> <%= it.unidad %></div><% } %></td><td><%= it.series %></td><td><%= it.modelos %></td>
+                <td><% if (ed) { %><input type="number" step="0.01" min="0" max="<%= Number(it.recibido) %>" name="it[i<%= it.id %>][cantidad]" value="<%= Number(cant || 0) %>" style="width:90px" aria-label="Cantidad entregada"><% } else { %><%= fmt.cantidad(cant) %><% } %></td>
                 <td><%= it.unidad %></td><td class="right"><%= fmt.dinero(pu) %></td><td class="right"><%= fmt.dinero(pu * Number(cant || 0)) %></td></tr>
             <% }) %>
           </tbody>
@@ -63,3 +63,5 @@
     <%- include('_firma', { clave: 'NOTA_ENTREGA.RECIBIDO', etiqueta: 'Recibido por (solicitante)' }) %>
   </div>
 <% } %>
+
+<%- include('_faltantes') %>

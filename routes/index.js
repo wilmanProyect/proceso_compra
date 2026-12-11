@@ -58,6 +58,8 @@ router.post('/procesos/:id/cerrar-servicio', flujo.cerrarServicio);
 router.post('/procesos/:id/recepcion', flujo.guardarRecepcion);
 router.post('/procesos/:id/entrega', flujo.entrega);
 router.post('/procesos/:id/confirmar-entrega', flujo.confirmarEntrega);
+router.post('/procesos/:id/generar-faltantes', flujo.generarFaltantes);
+router.post('/procesos/:id/confirmar-faltantes', flujo.confirmarFaltantes);
 
 // ---------- Administración ----------
 router.get('/admin/usuarios', requierePermiso('admin.usuarios'), admin.usuarios);

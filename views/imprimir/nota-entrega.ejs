@@ -18,11 +18,17 @@
        if (!cant) return;
        const pu = (sel.precios[it.id] || 0) * factor;
        total += pu * cant; %>
-    <tr><td class="center"><%= it.nro %></td><td><%= it.descripcion %></td><td><%= it.rec_codigo_serie %></td><td><%= it.rec_modelo %></td>
+    <tr><td class="center"><%= it.nro %></td><td><%= it.descripcion %></td><td><%= it.series %></td><td><%= it.modelos %></td>
       <td class="center"><%= fmt.cantidad(cant) %></td><td class="center"><%= it.unidad %></td><td class="right"><%= fmt.dinero(pu) %></td><td class="right"><%= fmt.dinero(pu * cant) %></td></tr>
   <% }) %>
   <tr><td colspan="7" class="right" style="background:#f4b183"><strong>TOTAL BS</strong></td><td class="right"><strong><%= fmt.dinero(total) %></strong></td></tr>
 </table>
+<% if (p.faltantes.length) { %>
+  <table style="margin-top:6px"><tr><td class="etq">ÍTEMS NO ENTREGADOS POR EL PROVEEDOR:</td><td>
+    <% p.faltantes.forEach((it, i) => { %><%= i ? '; ' : '' %><%= it.descripcion %> (<%= fmt.cantidad(it.saldo) %> <%= it.unidad %>)<% }) %>
+    <% if (p.derivados.length) { %> — Solicitud de faltantes: <%= p.derivados.map((d) => fmt.codigoRequerimiento(d)).join(', ') %><% } %>
+  </td></tr></table>
+<% } %>
 
 <div class="firmas-print" style="grid-template-columns:1fr 1fr;margin-top:30px">
   <%- include('_firma', { clave: 'NOTA_ENTREGA.ENTREGADO', titulo: 'ENTREGADO POR', cargo: null }) %>

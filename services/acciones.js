@@ -6,7 +6,8 @@ function calcularAcciones(usuario, p) {
   const esServicio = p.tipo_solicitud === 'SERVICIO';
 
   return {
-    anular: esSolicitante && e === 'PENDIENTE_APROBACION',
+    anular: esSolicitante && ['PENDIENTE_APROBACION', 'FALTANTES_POR_CONFIRMAR'].includes(e),
+    confirmarFaltantes: esSolicitante && e === 'FALTANTES_POR_CONFIRMAR',
     aprobarSolicitud: puede('solicitud.aprobar') && e === 'PENDIENTE_APROBACION',
     editarCuadro: puede('cotizacion.gestionar') && e === 'EN_COTIZACION',
     desbloquear: puede('cotizacion.desbloquear') && ['EN_COTIZACION', 'COTIZACION_POR_APROBAR'].includes(e),
@@ -17,6 +18,8 @@ function calcularAcciones(usuario, p) {
     cerrarServicio: puede('seguimiento.registrar') && esServicio && e === 'EN_SEGUIMIENTO',
     editarRecepcion: puede('recepcion.registrar') && !esServicio && e === 'EN_SEGUIMIENTO',
     entrega: puede('entrega.registrar') && e === 'EN_ALMACEN',
+    // Ítems que el proveedor no entregará → nueva solicitud (una vez cerrada la recepción)
+    generarFaltantes: puede('recepcion.registrar') && ['EN_ALMACEN', 'CERRADO'].includes(e) && !!p.faltantes_pendientes,
     confirmarEntrega: esSolicitante && e === 'CERRADO' && p.ne_numero && !p.firmas['NOTA_ENTREGA.RECIBIDO'],
   };
 }

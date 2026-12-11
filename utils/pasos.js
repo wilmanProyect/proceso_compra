@@ -9,6 +9,7 @@ const TERMINALES_PASO1 = {
 function noAplica(p, n) {
   if (n === 3 && !p.requiere_oc) return 'No requiere orden de compra (no es producto crítico ni activo fijo).';
   if (p.tipo_solicitud === 'SERVICIO' && n === 5) return 'Los servicios no generan nota de entrega.';
+  if (n === 5 && p.estado === 'CERRADO' && !p.ne_numero) return 'No se recibió ningún ítem: no hay nota de entrega.';
   return null;
 }
 
@@ -38,18 +39,26 @@ function pasoPorDefecto(p, pasos) {
   return aplicables[aplicables.length - 1].n;
 }
 
+// Acciones que no cuentan como "te toca a ti" (opcionales o secundarias)
+const SECUNDARIAS = ['anular', 'seguimiento', 'desbloquear', 'confirmarEntrega'];
+
 // Qué sigue, en lenguaje simple
 function siguiente(p, acciones) {
   const est = ESTADOS[p.estado] || {};
+  const principales = Object.entries(acciones).filter(([k, v]) => v && !SECUNDARIAS.includes(k)).map(([k]) => k);
+  if (principales.length === 1 && principales[0] === 'generarFaltantes') {
+    return { tipo: 'mio', titulo: 'Generar la solicitud de compra de los ítems que no se entregaron', paso: 4 };
+  }
   if (p.estado === 'CERRADO') return { tipo: 'fin', titulo: 'Proceso terminado', texto: 'Todos los pasos se completaron.' };
   if (p.estado === 'RECHAZADO') return { tipo: 'detenido', titulo: 'Solicitud rechazada', texto: p.motivo_rechazo };
   if (p.estado === 'ANULADO') return { tipo: 'detenido', titulo: 'Solicitud anulada', texto: 'El solicitante anuló esta solicitud.' };
   if (p.estado === 'CERRADO_STOCK') {
     return { tipo: 'fin', titulo: 'Atendida con stock', texto: 'El material existe en almacén. Coordine la entrega con el Coordinador Adm. y RRHH.' };
   }
-  const tarea = p.tipo_solicitud === 'SERVICIO' && est.tareaServicio ? est.tareaServicio : est.tarea;
-  const meToca = Object.entries(acciones).some(([k, v]) => v && !['anular', 'seguimiento', 'desbloquear', 'confirmarEntrega'].includes(k));
-  return { tipo: meToca ? 'mio' : 'espera', titulo: tarea, quien: est.quien, paso: est.paso };
+  let tarea = p.tipo_solicitud === 'SERVICIO' && est.tareaServicio ? est.tareaServicio : est.tarea;
+  if (p.estado === 'EN_SEGUIMIENTO' && (p.recepciones || []).length) tarea = 'Registrar la entrega del saldo pendiente';
+  const quien = est.soloSolicitante ? p.solicitante_nombre : est.quien;
+  return { tipo: principales.length ? 'mio' : 'espera', titulo: tarea, quien, paso: est.paso };
 }
 
-module.exports = { calcularPasos, pasoPorDefecto, siguiente };
+module.exports = { calcularPasos, pasoPorDefecto, siguiente, SECUNDARIAS };
